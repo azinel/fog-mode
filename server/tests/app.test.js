@@ -83,11 +83,11 @@ test("GET /health and /api/v1/health return 200 with security headers", async ()
   assert.deepEqual(loggedPaths, ["/health", "/api/v1/health"]);
 });
 
-test("POST /api/v1/connections/risk validates input and returns risk analysis", async () => {
+test("POST /api/v1/connections/risk validates input and returns structured Phase 3 risk analysis", async () => {
   const { app } = createTestContext();
 
   await withServer(app, async (baseUrl) => {
-    const validRes = await fetch(`${baseUrl}/api/v1/connections/risk`, {
+    const bareRes = await fetch(`${baseUrl}/api/v1/connections/risk`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -96,10 +96,60 @@ test("POST /api/v1/connections/risk validates input and returns risk analysis", 
         minimumTransferMinutes: 10,
       }),
     });
-    const validBody = await validRes.json();
-    assert.equal(validRes.status, 200);
-    assert.equal(validBody.data.risk, "FEASIBLE");
-    assert.equal(validBody.data.remainingBuffer, 5);
+    const bareBody = await bareRes.json();
+    assert.equal(bareRes.status, 200);
+    assert.equal(bareBody.data.risk, "UNKNOWN");
+    assert.equal(bareBody.data.availableMinutes, 15);
+    assert.equal(bareBody.data.requiredBufferMinutes, 10);
+    assert.equal(bareBody.data.remainingBufferMinutes, 5);
+    assert.ok(Array.isArray(bareBody.data.reasons));
+    assert.ok(bareBody.data.reasons.length > 0);
+
+    const nowIso = new Date().toISOString();
+    const normalizedRes = await fetch(`${baseUrl}/api/v1/connections/risk`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        minimumTransferMinutes: 10,
+        inbound: {
+          freshness: { state: "FRESH", retrievedAt: nowIso },
+          conflicts: [],
+          hasConflicts: false,
+          stop: {
+            stationCode: "RTM",
+            scheduled: { arrival: "2026-12-17T20:40:00+05:30" },
+            live: {
+              arrival: "2026-12-17T20:45:00+05:30",
+              timingBasis: "CONFIRMED",
+              timingClassification: "confirmed_live",
+              isConfirmedLive: true,
+            },
+            delay: { arrivalMinutes: 5, departureMinutes: null, overallMinutes: 5 },
+          },
+        },
+        outbound: {
+          freshness: { state: "FRESH", retrievedAt: nowIso },
+          conflicts: [],
+          hasConflicts: false,
+          stop: {
+            stationCode: "RTM",
+            scheduled: { departure: "2026-12-17T21:00:00+05:30" },
+            live: {
+              departure: "2026-12-17T21:00:00+05:30",
+              timingBasis: "ACTUAL",
+              timingClassification: "confirmed_live",
+              isConfirmedLive: true,
+            },
+            delay: { arrivalMinutes: null, departureMinutes: 0, overallMinutes: 0 },
+          },
+        },
+      }),
+    });
+    const normalizedBody = await normalizedRes.json();
+    assert.equal(normalizedRes.status, 200);
+    assert.equal(normalizedBody.data.risk, "SAFE");
+    assert.equal(normalizedBody.data.remainingBufferMinutes, 5);
+    assert.equal(normalizedBody.data.confidence.level, "high");
 
     const unknownFieldRes = await fetch(`${baseUrl}/api/v1/connections/risk`, {
       method: "POST",
