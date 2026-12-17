@@ -26,7 +26,12 @@ function startServer() {
       host: config.host,
       port: config.port,
       environment: config.nodeEnv,
+      monitoringEnabled: config.monitoringEnabled,
     });
+
+    if (config.monitoringEnabled) {
+      app.locals.monitoringScheduler?.start();
+    }
   });
 
   server.on("error", (err) => {
@@ -41,6 +46,7 @@ function startServer() {
     }
     shuttingDown = true;
     logger.info("Shutdown signal received", { signal });
+    app.locals.monitoringScheduler?.stop();
 
     const forceTimer = setTimeout(() => {
       logger.error("Forced shutdown after timeout");

@@ -172,6 +172,48 @@ export function loadConfig(envSource = process.env, options = {}) {
     );
   }
 
+  const monitoringEnabledRaw = (envSource.MONITORING_ENABLED || "false")
+    .trim()
+    .toLowerCase();
+  if (monitoringEnabledRaw !== "true" && monitoringEnabledRaw !== "false") {
+    issues.push("MONITORING_ENABLED must be true or false");
+  }
+  const monitoringEnabled = monitoringEnabledRaw === "true";
+
+  const monitoringIntervalMs = parsePositiveInt(
+    envSource.MONITORING_INTERVAL_MS,
+    60000,
+    "MONITORING_INTERVAL_MS",
+    1000,
+    86400000,
+    issues
+  );
+
+  const monitoringCycleTimeoutMs = parsePositiveInt(
+    envSource.MONITORING_CYCLE_TIMEOUT_MS,
+    30000,
+    "MONITORING_CYCLE_TIMEOUT_MS",
+    500,
+    300000,
+    issues
+  );
+
+  const monitoringDedupeWindowMs = parsePositiveInt(
+    envSource.MONITORING_DEDUPE_WINDOW_MS,
+    0,
+    "MONITORING_DEDUPE_WINDOW_MS",
+    0,
+    3600000,
+    issues
+  );
+
+  const monitoringEventsPath = (
+    envSource.MONITORING_EVENTS_PATH || "./data/monitoring-events.json"
+  ).trim();
+  if (!monitoringEventsPath) {
+    issues.push("MONITORING_EVENTS_PATH must be a non-empty string");
+  }
+
   if (issues.length > 0) {
     throw new ConfigError(
       `Invalid environment configuration: ${issues.join("; ")}`,
@@ -192,5 +234,10 @@ export function loadConfig(envSource = process.env, options = {}) {
     journeyStorageDriver,
     journeyStoragePath,
     dynamoTableName,
+    monitoringEnabled,
+    monitoringIntervalMs,
+    monitoringCycleTimeoutMs,
+    monitoringDedupeWindowMs,
+    monitoringEventsPath,
   });
 }

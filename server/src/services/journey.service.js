@@ -99,8 +99,14 @@ export function createJourneyService({
   railcoreService,
   connectionRiskService,
 }) {
-  async function assessJourneyRisk(journey) {
-    if (!railcoreService || !connectionRiskService) {
+  async function assessJourneyRisk(
+    journey,
+    { railcoreClient = railcoreService, throwOnUpstreamError = false } = {}
+  ) {
+    if (!railcoreClient || !connectionRiskService) {
+      if (throwOnUpstreamError) {
+        throw new Error("RailCore or connection risk service is unavailable");
+      }
       return buildFallbackUnknownRisk(
         journey,
         "RailCore or connection risk service is unavailable"
@@ -112,10 +118,13 @@ export function createJourneyService({
 
     try {
       [inboundTrainLive, outboundTrainLive] = await Promise.all([
-        railcoreService.getTrainLive(journey.firstTrainNumber),
-        railcoreService.getTrainLive(journey.connectingTrainNumber),
+        railcoreClient.getTrainLive(journey.firstTrainNumber),
+        railcoreClient.getTrainLive(journey.connectingTrainNumber),
       ]);
     } catch (err) {
+      if (throwOnUpstreamError) {
+        throw err;
+      }
       return buildFallbackUnknownRisk(
         journey,
         `Unable to retrieve live RailCore data for journey risk check (${err.code || "UPSTREAM_ERROR"})`
@@ -159,9 +168,9 @@ export function createJourneyService({
       (!hasFullIsoTimestamp(outboundStop?.live?.departure) &&
         !hasFullIsoTimestamp(outboundStop?.scheduled?.departure));
 
-    if (needsStationBoardFallback && typeof railcoreService.getStationLive === "function") {
+    if (needsStationBoardFallback && typeof railcoreClient.getStationLive === "function") {
       try {
-        const stationBoard = await railcoreService.getStationLive(
+        const stationBoard = await railcoreClient.getStationLive(
           journey.interchangeStationCode
         );
         const inboundBoardEntry = stationBoard.trains.find(
@@ -245,6 +254,12 @@ export function createJourneyService({
         minimumTransferMinutes: input.minimumTransferMinutes ?? 10,
         journeyDate: input.journeyDate,
         monitoringStatus,
+        latestRisk: null,
+        latestRiskAssessment: null,
+        lastCheckedAt: null,
+        lastCheckStatus: null,
+        lastCheckError: null,
+        lastTransitionAt: null,
         createdAt: now,
         updatedAt: now,
       };

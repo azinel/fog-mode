@@ -9,12 +9,16 @@ import { createHealthService } from "./services/health.service.js";
 import { createRailcoreService } from "./services/railcore.service.js";
 import * as connectionRiskService from "./services/connectionRisk.service.js";
 import { createJourneyRepository } from "./repositories/journey.repository.js";
+import { createMonitoringEventRepository } from "./repositories/monitoringEvent.repository.js";
 import { createJourneyService } from "./services/journey.service.js";
+import { createMonitoringService } from "./services/monitoring.service.js";
+import { createMonitoringScheduler } from "./services/monitoring.scheduler.js";
 import { createHealthController } from "./controllers/health.controller.js";
 import { createTrainsController } from "./controllers/trains.controller.js";
 import { createStationsController } from "./controllers/stations.controller.js";
 import { createConnectionsController } from "./controllers/connections.controller.js";
 import { createJourneysController } from "./controllers/journeys.controller.js";
+import { createMonitoringController } from "./controllers/monitoring.controller.js";
 import { createHealthRouter } from "./routes/health.routes.js";
 import { createApiRouter } from "./routes/index.js";
 import { createLogger } from "./utils/logger.js";
@@ -56,12 +60,45 @@ export function createApp({ config, logger, services = {} }) {
       railcoreService,
       connectionRiskService: riskService,
     });
+  const monitoringEventRepository =
+    services.monitoringEventRepository ||
+    createMonitoringEventRepository({
+      config,
+      logger: appLogger,
+      docClient: services.dynamoDocClient,
+    });
+  const monitoringService =
+    services.monitoringService ||
+    createMonitoringService({
+      journeyRepository,
+      monitoringEventRepository,
+      journeyService,
+      railcoreService,
+      logger: appLogger,
+      cycleTimeoutMs: config.monitoringCycleTimeoutMs,
+      dedupeWindowMs: config.monitoringDedupeWindowMs,
+    });
+  const monitoringScheduler =
+    services.monitoringScheduler ||
+    createMonitoringScheduler({
+      monitoringService,
+      intervalMs: config.monitoringIntervalMs,
+      logger: appLogger,
+    });
 
   const healthController = createHealthController(healthService);
   const trainsController = createTrainsController(railcoreService);
   const stationsController = createStationsController(railcoreService);
   const connectionsController = createConnectionsController(riskService);
   const journeysController = createJourneysController(journeyService);
+  const monitoringController = createMonitoringController({
+    monitoringService,
+    monitoringScheduler,
+    config,
+  });
+
+  app.locals.monitoringService = monitoringService;
+  app.locals.monitoringScheduler = monitoringScheduler;
 
   app.disable("x-powered-by");
 
@@ -79,6 +116,7 @@ export function createApp({ config, logger, services = {} }) {
       stationsController,
       connectionsController,
       journeysController,
+      monitoringController,
     })
   );
 
