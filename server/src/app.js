@@ -8,10 +8,13 @@ import {
 import { createHealthService } from "./services/health.service.js";
 import { createRailcoreService } from "./services/railcore.service.js";
 import * as connectionRiskService from "./services/connectionRisk.service.js";
+import { createJourneyRepository } from "./repositories/journey.repository.js";
+import { createJourneyService } from "./services/journey.service.js";
 import { createHealthController } from "./controllers/health.controller.js";
 import { createTrainsController } from "./controllers/trains.controller.js";
 import { createStationsController } from "./controllers/stations.controller.js";
 import { createConnectionsController } from "./controllers/connections.controller.js";
+import { createJourneysController } from "./controllers/journeys.controller.js";
 import { createHealthRouter } from "./routes/health.routes.js";
 import { createApiRouter } from "./routes/index.js";
 import { createLogger } from "./utils/logger.js";
@@ -39,11 +42,26 @@ export function createApp({ config, logger, services = {} }) {
       logger: appLogger,
     });
   const riskService = services.connectionRiskService || connectionRiskService;
+  const journeyRepository =
+    services.journeyRepository ||
+    createJourneyRepository({
+      config,
+      logger: appLogger,
+      docClient: services.dynamoDocClient,
+    });
+  const journeyService =
+    services.journeyService ||
+    createJourneyService({
+      journeyRepository,
+      railcoreService,
+      connectionRiskService: riskService,
+    });
 
   const healthController = createHealthController(healthService);
   const trainsController = createTrainsController(railcoreService);
   const stationsController = createStationsController(railcoreService);
   const connectionsController = createConnectionsController(riskService);
+  const journeysController = createJourneysController(journeyService);
 
   app.disable("x-powered-by");
 
@@ -60,6 +78,7 @@ export function createApp({ config, logger, services = {} }) {
       trainsController,
       stationsController,
       connectionsController,
+      journeysController,
     })
   );
 

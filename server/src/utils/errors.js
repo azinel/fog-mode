@@ -35,6 +35,25 @@ export class NotFoundError extends AppError {
   }
 }
 
+export class ConflictError extends AppError {
+  constructor(message = "Resource already exists", details = undefined) {
+    super(message, {
+      statusCode: 409,
+      code: "CONFLICT",
+      details,
+    });
+  }
+}
+
+export class StorageError extends AppError {
+  constructor(message = "Storage operation failed") {
+    super(message, {
+      statusCode: 500,
+      code: "STORAGE_ERROR",
+    });
+  }
+}
+
 export class UpstreamError extends AppError {
   constructor(message = "Upstream service error", statusCode = 502, code = "UPSTREAM_ERROR") {
     super(message, {

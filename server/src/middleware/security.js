@@ -12,7 +12,7 @@ export function createSecurityMiddleware(config) {
 
   const corsMiddleware = cors({
     origin: config.corsOrigin,
-    methods: ["GET", "POST", "OPTIONS"],
+    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "X-Request-Id"],
     exposedHeaders: ["X-Request-Id"],
     maxAge: 600,

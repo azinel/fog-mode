@@ -13,7 +13,20 @@ test("loadConfig applies defaults in test environment", () => {
   assert.equal(config.jsonBodyLimit, "100kb");
   assert.equal(config.railcoreBaseUrl, "https://ir.railcore.tech/v1");
   assert.equal(config.railcoreTimeoutMs, 10000);
+  assert.equal(config.journeyStorageDriver, "file");
+  assert.equal(config.journeyStoragePath, "./data/journeys.json");
   assert.equal(Object.isFrozen(config), true);
+});
+
+test("loadConfig requires DYNAMODB_TABLE_NAME when JOURNEY_STORAGE_DRIVER is dynamodb", () => {
+  assert.throws(
+    () =>
+      loadConfig(
+        { NODE_ENV: "test", JOURNEY_STORAGE_DRIVER: "dynamodb" },
+        { loadDotenv: false }
+      ),
+    (err) => err instanceof ConfigError && /DYNAMODB_TABLE_NAME/.test(err.message)
+  );
 });
 
 test("loadConfig requires RAILCORE_KEY outside test mode without leaking secret values", () => {

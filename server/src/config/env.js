@@ -2,6 +2,7 @@ import dotenv from "dotenv";
 
 const VALID_NODE_ENVS = new Set(["development", "test", "production"]);
 const VALID_LOG_LEVELS = new Set(["error", "warn", "info", "debug", "silent"]);
+const VALID_STORAGE_DRIVERS = new Set(["file", "dynamodb"]);
 const BODY_LIMIT_REGEX = /^\d+(b|kb|mb)$/i;
 
 /**
@@ -146,6 +147,31 @@ export function loadConfig(envSource = process.env, options = {}) {
     issues.push("RAILCORE_KEY is required and must be a non-empty string");
   }
 
+  const journeyStorageDriver = (
+    envSource.JOURNEY_STORAGE_DRIVER || "file"
+  )
+    .trim()
+    .toLowerCase();
+  if (!VALID_STORAGE_DRIVERS.has(journeyStorageDriver)) {
+    issues.push(
+      `JOURNEY_STORAGE_DRIVER must be one of: ${Array.from(VALID_STORAGE_DRIVERS).join(", ")}`
+    );
+  }
+
+  const journeyStoragePath = (
+    envSource.JOURNEY_STORAGE_PATH || "./data/journeys.json"
+  ).trim();
+  if (!journeyStoragePath) {
+    issues.push("JOURNEY_STORAGE_PATH must be a non-empty string");
+  }
+
+  const dynamoTableName = (envSource.DYNAMODB_TABLE_NAME || "").trim();
+  if (journeyStorageDriver === "dynamodb" && !dynamoTableName) {
+    issues.push(
+      "DYNAMODB_TABLE_NAME is required when JOURNEY_STORAGE_DRIVER is dynamodb"
+    );
+  }
+
   if (issues.length > 0) {
     throw new ConfigError(
       `Invalid environment configuration: ${issues.join("; ")}`,
@@ -163,5 +189,8 @@ export function loadConfig(envSource = process.env, options = {}) {
     railcoreBaseUrl,
     railcoreKey,
     railcoreTimeoutMs,
+    journeyStorageDriver,
+    journeyStoragePath,
+    dynamoTableName,
   });
 }
