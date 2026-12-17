@@ -125,15 +125,77 @@ test("POST /api/v1/connections/risk validates input and returns risk analysis", 
   });
 });
 
-test("Train and station endpoints validate params, forward requests, and never leak secrets", async () => {
+test("Train and station endpoints return normalized data, validate params, and never leak secrets", async () => {
   let capturedHeaders = null;
   let capturedUrl = null;
 
   const mockFetch = async (url, init) => {
     capturedUrl = url;
     capturedHeaders = init.headers;
+
+    if (url.endsWith("/trains/69188/live")) {
+      return new Response(
+        JSON.stringify({
+          data: {
+            train_number: "69188",
+            train_name: "MEMU Express",
+            status_text: "Running",
+            freshness: { state: "FRESH", retrieved_at: "2026-12-17T10:00:00Z" },
+            stations: [
+              {
+                station_code: "RTM",
+                station_name: "Ratlam Jn",
+                stop_type: "DESTINATION",
+                sta: "2026-12-17T10:45:00+05:30",
+                eta: "2026-12-17T11:05:00+05:30",
+                timing_basis: "PREDICTED",
+                platform: "4",
+              },
+            ],
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    if (url.endsWith("/trains/69188/schedule")) {
+      return new Response(
+        JSON.stringify({
+          data: {
+            train_number: "69188",
+            train_name: "MEMU Express",
+            stations: [
+              {
+                station_code: "BRC",
+                station_name: "Vadodara Jn",
+                stop_type: "ORIGIN",
+                std: "06:10",
+              },
+            ],
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
     return new Response(
-      JSON.stringify({ data: { train_number: "69188", status: "ON_TIME" } }),
+      JSON.stringify({
+        data: {
+          station_code: "RTM",
+          station_name: "Ratlam Jn",
+          freshness: { state: "FRESH", retrieved_at: "2026-12-17T10:00:00Z" },
+          trains: [
+            {
+              train_number: "69188",
+              train_name: "MEMU Express",
+              sta: "10:45",
+              eta: "11:05",
+              delay_arrival_minutes: 20,
+              timing_basis: "ESTIMATED",
+            },
+          ],
+        },
+      }),
       { status: 200, headers: { "Content-Type": "application/json" } }
     );
   };
@@ -145,13 +207,26 @@ test("Train and station endpoints validate params, forward requests, and never l
     const trainBody = await trainRes.json();
 
     assert.equal(trainRes.status, 200);
-    assert.equal(trainBody.data.train_number, "69188");
+    assert.equal(trainBody.data.train.trainNumber, "69188");
+    assert.equal(trainBody.data.stops[0].live.isConfirmedLive, false);
+    assert.equal(trainBody.data.stops[0].live.timingClassification, "predicted");
+    assert.equal(trainBody.data.stops[0].delay.arrivalMinutes, null);
+    assert.equal(trainBody.data.stops[0].platform, "4");
     assert.equal(capturedUrl, "https://ir.railcore.tech/v1/trains/69188/live");
     assert.equal(capturedHeaders["X-RailCore-Key"], TEST_SECRET);
 
+    const scheduleRes = await fetch(`${baseUrl}/api/v1/trains/69188/schedule`);
+    const scheduleBody = await scheduleRes.json();
+    assert.equal(scheduleRes.status, 200);
+    assert.equal(scheduleBody.data.stops[0].stationCode, "BRC");
+    assert.equal(scheduleBody.data.stops[0].scheduled.departure, "06:10");
+
     const stationRes = await fetch(`${baseUrl}/api/v1/stations/rtm/live`);
+    const stationBody = await stationRes.json();
     assert.equal(stationRes.status, 200);
     assert.equal(capturedUrl, "https://ir.railcore.tech/v1/stations/RTM/live");
+    assert.equal(stationBody.data.station.stationCode, "RTM");
+    assert.equal(stationBody.data.trains[0].live.isConfirmedLive, false);
 
     const badTrainRes = await fetch(`${baseUrl}/api/v1/trains/abc/live`);
     const badTrainBody = await badTrainRes.json();
@@ -162,6 +237,40 @@ test("Train and station endpoints validate params, forward requests, and never l
     const notFoundBody = await notFoundRes.json();
     assert.equal(notFoundRes.status, 404);
     assert.equal(notFoundBody.error.code, "NOT_FOUND");
+  });
+
+  const allLogs = logLines.join("");
+  assert.equal(allLogs.includes(TEST_SECRET), false);
+});
+
+test("Upstream rate limits, 5xx errors, invalid JSON, and malformed payloads are handled safely", async () => {
+  let nextResponse = () => new Response("Rate limit", { status: 429, headers: { "Retry-After": "30" } });
+  const { app, logLines } = createTestContext(async () => nextResponse());
+
+  await withServer(app, async (baseUrl) => {
+    const rateRes = await fetch(`${baseUrl}/api/v1/trains/69188/live`);
+    const rateBody = await rateRes.json();
+    assert.equal(rateRes.status, 429);
+    assert.equal(rateRes.headers.get("retry-after"), "30");
+    assert.equal(rateBody.error.code, "UPSTREAM_RATE_LIMITED");
+
+    nextResponse = () => new Response("<html>Upstream Error</html>", { status: 500 });
+    const err5xxRes = await fetch(`${baseUrl}/api/v1/trains/69188/schedule`);
+    const err5xxBody = await err5xxRes.json();
+    assert.equal(err5xxRes.status, 502);
+    assert.equal(err5xxBody.error.code, "UPSTREAM_SERVER_ERROR");
+
+    nextResponse = () => new Response("not-json", { status: 200 });
+    const invalidJsonRes = await fetch(`${baseUrl}/api/v1/stations/RTM/live`);
+    const invalidJsonBody = await invalidJsonRes.json();
+    assert.equal(invalidJsonRes.status, 502);
+    assert.equal(invalidJsonBody.error.code, "UPSTREAM_INVALID_RESPONSE");
+
+    nextResponse = () => new Response(JSON.stringify({ data: { station_code: "RTM" } }), { status: 200 });
+    const malformedRes = await fetch(`${baseUrl}/api/v1/stations/RTM/live`);
+    const malformedBody = await malformedRes.json();
+    assert.equal(malformedRes.status, 502);
+    assert.equal(malformedBody.error.code, "UPSTREAM_MALFORMED_RESPONSE");
   });
 
   const allLogs = logLines.join("");

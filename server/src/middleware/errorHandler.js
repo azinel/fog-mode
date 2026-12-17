@@ -51,6 +51,10 @@ export function createErrorHandler(logger) {
         err: err.statusCode >= 500 ? err : undefined,
       });
 
+      if (err.retryAfterSeconds) {
+        res.setHeader("Retry-After", String(err.retryAfterSeconds));
+      }
+
       return res.status(err.statusCode).json({
         error: {
           code: err.code,

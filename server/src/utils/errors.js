@@ -44,6 +44,18 @@ export class UpstreamError extends AppError {
   }
 }
 
+export class UpstreamRateLimitError extends UpstreamError {
+  constructor(
+    message = "RailCore upstream rate limit exceeded",
+    retryAfterSeconds = null
+  ) {
+    super(message, 429, "UPSTREAM_RATE_LIMITED");
+    if (Number.isInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
+      this.retryAfterSeconds = retryAfterSeconds;
+    }
+  }
+}
+
 export class ServiceUnavailableError extends AppError {
   constructor(message = "Service temporarily unavailable", code = "SERVICE_UNAVAILABLE") {
     super(message, {

@@ -1,0 +1,30 @@
+{
+  "success": true,
+  "data": {
+    "train_number": "69188",
+    "train_name": "Ratlam - Dahod MEMU",
+    "status_text": "Running on schedule",
+    "current_station_name": "Ratlam Junction",
+    "freshness": {
+      "state": "FRESH",
+      "retrieved_at": "2026-12-17T10:58:00.000Z"
+    },
+    "stations": [
+      {
+        "station_code": "RTM",
+        "station_name": "Ratlam Junction",
+        "stop_type": "ORIGIN",
+        "etd": "21:00",
+        "timing_basis": "PREDICTED"
+      },
+      {
+        "station_code": "DHD",
+        "station_name": "Dahod",
+        "stop_type": "DESTINATION",
+        "eta": "00:30",
+        "delay_arrival_minutes": 0,
+        "timing_basis": "PREDICTED"
+      }
+    ]
+  }
+}

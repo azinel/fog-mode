@@ -1,0 +1,72 @@
+{
+  "success": true,
+  "data": {
+    "train_number": "69188",
+    "train_name": "Ratlam - Dahod MEMU",
+    "source_station_code": "RTM",
+    "destination_station_code": "DHD",
+    "running_days": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"],
+    "classes": ["GS"],
+    "total_duration_minutes": 210,
+    "distance_km": 114,
+    "catering": false,
+    "rake_type": "ICF",
+    "pantry": false,
+    "stops": [
+      {
+        "sequence": 1,
+        "station_code": "RTM",
+        "station_name": "Ratlam Junction",
+        "departure_time": "21:00",
+        "halt_minutes": 0,
+        "day": 1,
+        "distance_km": 0,
+        "platform_number": "6",
+        "is_stop": true,
+        "notes": {
+          "arrival": "Starts at Ratlam Junction: departs only, no arrival"
+        },
+        "stop_type": "ORIGIN"
+      },
+      {
+        "sequence": 2,
+        "station_code": "MRN",
+        "station_name": "Morwani",
+        "arrival_time": "21:12",
+        "departure_time": "21:13",
+        "halt_minutes": 1,
+        "day": 1,
+        "distance_km": 11,
+        "platform_number": "1",
+        "is_stop": true,
+        "stop_type": "HALT"
+      },
+      {
+        "sequence": 14,
+        "station_code": "DHD",
+        "station_name": "Dahod",
+        "arrival_time": "00:30",
+        "halt_minutes": 0,
+        "day": 2,
+        "distance_km": 114,
+        "platform_number": "2",
+        "is_stop": true,
+        "notes": {
+          "departure": "Ends at Dahod: arrives only, no departure"
+        },
+        "stop_type": "DESTINATION"
+      }
+    ],
+    "valid_from": "2026-01-01"
+  },
+  "meta": {
+    "api_version": "v1",
+    "request_id": "req_fixture_schedule_001",
+    "trace_id": "trc_fixture_schedule_001",
+    "timestamp": "2026-12-17T16:28:04.383+05:30",
+    "freshness": {
+      "mode": "live",
+      "retrieved_at": "2026-12-17T10:58:04.383Z"
+    }
+  }
+}

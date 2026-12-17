@@ -1,0 +1,118 @@
+{
+  "success": true,
+  "data": {
+    "station_code": "RTM",
+    "window_hours": 8,
+    "trains": [
+      {
+        "train_number": "20962",
+        "train_name": "BNRS UDN SF EXP",
+        "source_station_code": "BNRS",
+        "destination_station_code": "UDN",
+        "source_station_name": "Banaras",
+        "destination_station_name": "Udhna Junction",
+        "train_type": "SF",
+        "scheduled_arrival": "2026-12-17T14:35:00+05:30",
+        "scheduled_departure": "2026-12-17T14:40:00+05:30",
+        "estimated_arrival": "2026-12-17T16:16:00+05:30",
+        "estimated_departure": "2026-12-17T16:27:00+05:30",
+        "platform_number": "4",
+        "arrival_delay_minutes": 101,
+        "departure_delay_minutes": 107,
+        "scheduled_halt_minutes": 5,
+        "actual_halt_minutes": 11,
+        "start_date": "2026-12-16",
+        "status": "AT_STATION",
+        "current_station_code": "RTM",
+        "departed_current_station": false,
+        "stop_type": "INTERMEDIATE",
+        "cancellation": {
+          "status": "NOT_CANCELLED",
+          "fully_cancelled": false,
+          "message": "No cancellation reported for this train"
+        },
+        "confidence": "high",
+        "last_reported_at": "2026-12-17T16:27:53+05:30",
+        "platform_basis": "announced",
+        "extended_train_name": "Udhna Weekly SF Express",
+        "timing_basis": "live"
+      },
+      {
+        "train_number": "19327",
+        "train_name": "Ratlam - Udaipur City Express",
+        "source_station_code": "RTM",
+        "destination_station_code": "UDZ",
+        "source_station_name": "Ratlam Junction",
+        "destination_station_name": "Udaipur City",
+        "train_type": "MAIL_EXPRESS",
+        "scheduled_departure": "2026-12-17T17:10:00+05:30",
+        "estimated_departure": "2026-12-17T17:10:00+05:30",
+        "platform_number": "7",
+        "departure_delay_minutes": 0,
+        "start_date": "2026-12-17",
+        "status": "NOT_STARTED",
+        "current_station_code": "RTM",
+        "departed_current_station": false,
+        "stop_type": "ORIGIN",
+        "cancellation": {
+          "status": "NOT_CANCELLED",
+          "fully_cancelled": false,
+          "message": "No cancellation reported for this train"
+        },
+        "confidence": "medium",
+        "platform_basis": "announced",
+        "extended_train_name": "Udaipur City Express",
+        "timing_basis": "live",
+        "notes": {
+          "arrival": "Starts at Ratlam Junction: departs only, no arrival",
+          "halt": "Starts at Ratlam Junction: no halt",
+          "position": "Not started yet: at its first station, Ratlam Junction",
+          "last_reported": "Not reported yet: the train has not started"
+        }
+      },
+      {
+        "train_number": "79313",
+        "train_name": "Ratlam Junction DADN-RTM DMU",
+        "source_station_code": "DADN",
+        "destination_station_code": "RTM",
+        "source_station_name": "Dr. Ambedkar Nagar",
+        "destination_station_name": "Ratlam Junction",
+        "train_type": "SUBURBAN",
+        "scheduled_arrival": "2026-12-17T18:05:00+05:30",
+        "estimated_arrival": "2026-12-17T17:59:00+05:30",
+        "platform_number": "2",
+        "arrival_delay_minutes": 0,
+        "start_date": "2026-12-17",
+        "status": "ON_ROUTE",
+        "departed_current_station": true,
+        "stop_type": "DESTINATION",
+        "cancellation": {
+          "status": "NOT_CANCELLED",
+          "fully_cancelled": false,
+          "message": "No cancellation reported for this train"
+        },
+        "confidence": "high",
+        "last_reported_at": "2026-12-17T16:28:03+05:30",
+        "platform_basis": "announced",
+        "extended_train_name": "Dr. Ambedkar Nagar - Ratlam DEMU",
+        "timing_basis": "live"
+      }
+    ],
+    "window": {
+      "from": "2026-12-17T14:28:05+05:30",
+      "to": "2026-12-18T00:28:05+05:30",
+      "hours_back": 2,
+      "hours_ahead": 8
+    }
+  },
+  "meta": {
+    "api_version": "v1",
+    "request_id": "req_fixture_station_001",
+    "trace_id": "trc_fixture_station_001",
+    "timestamp": "2026-12-17T16:28:05.443+05:30",
+    "freshness": {
+      "mode": "live",
+      "retrieved_at": "2026-12-17T10:58:05.443Z"
+    }
+  }
+}
