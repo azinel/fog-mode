@@ -1,0 +1,95 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ConfigError, loadConfig } from "../src/config/env.js";
+
+test("loadConfig applies defaults in test environment", () => {
+  const config = loadConfig({ NODE_ENV: "test" }, { loadDotenv: false });
+
+  assert.equal(config.nodeEnv, "test");
+  assert.equal(config.port, 3000);
+  assert.equal(config.host, "0.0.0.0");
+  assert.equal(config.logLevel, "silent");
+  assert.equal(config.corsOrigin, "*");
+  assert.equal(config.jsonBodyLimit, "100kb");
+  assert.equal(config.railcoreBaseUrl, "https://ir.railcore.tech/v1");
+  assert.equal(config.railcoreTimeoutMs, 10000);
+  assert.equal(Object.isFrozen(config), true);
+});
+
+test("loadConfig requires RAILCORE_KEY outside test mode without leaking secret values", () => {
+  assert.throws(
+    () =>
+      loadConfig(
+        { NODE_ENV: "production", PORT: "8080" },
+        { loadDotenv: false }
+      ),
+    (err) => {
+      assert.ok(err instanceof ConfigError);
+      assert.match(err.message, /RAILCORE_KEY/);
+      return true;
+    }
+  );
+});
+
+test("loadConfig parses valid production configuration and CORS origins", () => {
+  const config = loadConfig(
+    {
+      NODE_ENV: "production",
+      PORT: "8080",
+      HOST: "127.0.0.1",
+      LOG_LEVEL: "warn",
+      CORS_ORIGIN: "https://app.example.com, https://admin.example.com",
+      RAILCORE_KEY: "dummy-test-key",
+      RAILCORE_BASE_URL: "https://ir.railcore.tech/v1/",
+      RAILCORE_TIMEOUT_MS: "5000",
+      JSON_BODY_LIMIT: "256kb",
+    },
+    { loadDotenv: false }
+  );
+
+  assert.equal(config.port, 8080);
+  assert.equal(config.host, "127.0.0.1");
+  assert.equal(config.logLevel, "warn");
+  assert.deepEqual(config.corsOrigin, [
+    "https://app.example.com",
+    "https://admin.example.com",
+  ]);
+  assert.equal(config.railcoreBaseUrl, "https://ir.railcore.tech/v1");
+  assert.equal(config.railcoreTimeoutMs, 5000);
+  assert.equal(config.jsonBodyLimit, "256kb");
+});
+
+test("loadConfig defaults CORS_ORIGIN to false in production when omitted", () => {
+  const config = loadConfig(
+    {
+      NODE_ENV: "production",
+      RAILCORE_KEY: "dummy-test-key",
+    },
+    { loadDotenv: false }
+  );
+
+  assert.equal(config.corsOrigin, false);
+});
+
+test("loadConfig rejects invalid values", () => {
+  assert.throws(
+    () =>
+      loadConfig(
+        {
+          NODE_ENV: "staging",
+          PORT: "99999",
+          LOG_LEVEL: "verbose",
+          JSON_BODY_LIMIT: "large",
+          RAILCORE_BASE_URL: "ftp://invalid.local",
+          RAILCORE_TIMEOUT_MS: "10",
+          RAILCORE_KEY: "dummy",
+        },
+        { loadDotenv: false }
+      ),
+    (err) => {
+      assert.ok(err instanceof ConfigError);
+      assert.equal(err.issues.length, 6);
+      return true;
+    }
+  );
+});
