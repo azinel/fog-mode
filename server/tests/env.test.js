@@ -29,6 +29,17 @@ test("loadConfig requires DYNAMODB_TABLE_NAME when JOURNEY_STORAGE_DRIVER is dyn
   );
 });
 
+test("loadConfig requires SNS_TOPIC_ARN when NOTIFICATION_PROVIDER is sns", () => {
+  assert.throws(
+    () =>
+      loadConfig(
+        { NODE_ENV: "test", NOTIFICATION_PROVIDER: "sns" },
+        { loadDotenv: false }
+      ),
+    (err) => err instanceof ConfigError && /SNS_TOPIC_ARN/.test(err.message)
+  );
+});
+
 test("loadConfig requires RAILCORE_KEY outside test mode without leaking secret values", () => {
   assert.throws(
     () =>

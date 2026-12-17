@@ -3,6 +3,7 @@ import dotenv from "dotenv";
 const VALID_NODE_ENVS = new Set(["development", "test", "production"]);
 const VALID_LOG_LEVELS = new Set(["error", "warn", "info", "debug", "silent"]);
 const VALID_STORAGE_DRIVERS = new Set(["file", "dynamodb"]);
+const VALID_NOTIFICATION_PROVIDERS = new Set(["local", "sns"]);
 const BODY_LIMIT_REGEX = /^\d+(b|kb|mb)$/i;
 
 /**
@@ -214,6 +215,58 @@ export function loadConfig(envSource = process.env, options = {}) {
     issues.push("MONITORING_EVENTS_PATH must be a non-empty string");
   }
 
+  const notificationProvider = (
+    envSource.NOTIFICATION_PROVIDER || "local"
+  )
+    .trim()
+    .toLowerCase();
+  if (!VALID_NOTIFICATION_PROVIDERS.has(notificationProvider)) {
+    issues.push(
+      `NOTIFICATION_PROVIDER must be one of: ${Array.from(
+        VALID_NOTIFICATION_PROVIDERS
+      ).join(", ")}`
+    );
+  }
+
+  const notificationsStoragePath = (
+    envSource.NOTIFICATIONS_STORAGE_PATH || "./data/notifications.json"
+  ).trim();
+  if (!notificationsStoragePath) {
+    issues.push("NOTIFICATIONS_STORAGE_PATH must be a non-empty string");
+  }
+
+  const localNotificationsPath = (
+    envSource.LOCAL_NOTIFICATIONS_PATH || "./data/delivered-notifications.json"
+  ).trim();
+  if (!localNotificationsPath) {
+    issues.push("LOCAL_NOTIFICATIONS_PATH must be a non-empty string");
+  }
+
+  const notificationMaxRetries = parsePositiveInt(
+    envSource.NOTIFICATION_MAX_RETRIES,
+    2,
+    "NOTIFICATION_MAX_RETRIES",
+    0,
+    5,
+    issues
+  );
+
+  const notificationRetryDelayMs = parsePositiveInt(
+    envSource.NOTIFICATION_RETRY_DELAY_MS,
+    50,
+    "NOTIFICATION_RETRY_DELAY_MS",
+    0,
+    10000,
+    issues
+  );
+
+  const snsTopicArn = (envSource.SNS_TOPIC_ARN || "").trim();
+  if (notificationProvider === "sns" && !snsTopicArn) {
+    issues.push(
+      "SNS_TOPIC_ARN is required when NOTIFICATION_PROVIDER is sns"
+    );
+  }
+
   if (issues.length > 0) {
     throw new ConfigError(
       `Invalid environment configuration: ${issues.join("; ")}`,
@@ -239,5 +292,11 @@ export function loadConfig(envSource = process.env, options = {}) {
     monitoringCycleTimeoutMs,
     monitoringDedupeWindowMs,
     monitoringEventsPath,
+    notificationProvider,
+    notificationsStoragePath,
+    localNotificationsPath,
+    notificationMaxRetries,
+    notificationRetryDelayMs,
+    snsTopicArn,
   });
 }

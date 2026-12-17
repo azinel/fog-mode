@@ -10,7 +10,10 @@ import { createRailcoreService } from "./services/railcore.service.js";
 import * as connectionRiskService from "./services/connectionRisk.service.js";
 import { createJourneyRepository } from "./repositories/journey.repository.js";
 import { createMonitoringEventRepository } from "./repositories/monitoringEvent.repository.js";
+import { createNotificationRepository } from "./repositories/notification.repository.js";
+import { createNotificationAdapter } from "./notifications/notification.adapter.js";
 import { createJourneyService } from "./services/journey.service.js";
+import { createNotificationService } from "./services/notification.service.js";
 import { createMonitoringService } from "./services/monitoring.service.js";
 import { createMonitoringScheduler } from "./services/monitoring.scheduler.js";
 import { createHealthController } from "./controllers/health.controller.js";
@@ -19,6 +22,7 @@ import { createStationsController } from "./controllers/stations.controller.js";
 import { createConnectionsController } from "./controllers/connections.controller.js";
 import { createJourneysController } from "./controllers/journeys.controller.js";
 import { createMonitoringController } from "./controllers/monitoring.controller.js";
+import { createNotificationsController } from "./controllers/notifications.controller.js";
 import { createHealthRouter } from "./routes/health.routes.js";
 import { createApiRouter } from "./routes/index.js";
 import { createLogger } from "./utils/logger.js";
@@ -67,6 +71,31 @@ export function createApp({ config, logger, services = {} }) {
       logger: appLogger,
       docClient: services.dynamoDocClient,
     });
+  const notificationRepository =
+    services.notificationRepository ||
+    createNotificationRepository({
+      config,
+      logger: appLogger,
+      docClient: services.dynamoDocClient,
+    });
+  const notificationAdapter =
+    services.notificationAdapter ||
+    createNotificationAdapter({
+      config,
+      logger: appLogger,
+      snsClient: services.snsClient,
+    });
+  const notificationService =
+    services.notificationService ||
+    createNotificationService({
+      notificationRepository,
+      monitoringEventRepository,
+      journeyRepository,
+      deliveryAdapter: notificationAdapter,
+      logger: appLogger,
+      maxRetries: config.notificationMaxRetries,
+      retryDelayMs: config.notificationRetryDelayMs,
+    });
   const monitoringService =
     services.monitoringService ||
     createMonitoringService({
@@ -74,6 +103,7 @@ export function createApp({ config, logger, services = {} }) {
       monitoringEventRepository,
       journeyService,
       railcoreService,
+      notificationService,
       logger: appLogger,
       cycleTimeoutMs: config.monitoringCycleTimeoutMs,
       dedupeWindowMs: config.monitoringDedupeWindowMs,
@@ -96,9 +126,11 @@ export function createApp({ config, logger, services = {} }) {
     monitoringScheduler,
     config,
   });
+  const notificationsController = createNotificationsController(notificationService);
 
   app.locals.monitoringService = monitoringService;
   app.locals.monitoringScheduler = monitoringScheduler;
+  app.locals.notificationService = notificationService;
 
   app.disable("x-powered-by");
 
@@ -117,6 +149,7 @@ export function createApp({ config, logger, services = {} }) {
       connectionsController,
       journeysController,
       monitoringController,
+      notificationsController,
     })
   );
 

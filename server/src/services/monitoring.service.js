@@ -82,6 +82,7 @@ export function createMonitoringService({
   monitoringEventRepository,
   journeyService,
   railcoreService,
+  notificationService = null,
   logger,
   cycleTimeoutMs = 30000,
   dedupeWindowMs = 0,
@@ -246,6 +247,22 @@ export function createMonitoringService({
               lastCheckError: null,
               ...(recordedTransition ? { lastTransitionAt: checkedAt } : {}),
             });
+
+            if (recordedTransition && notificationService) {
+              try {
+                await notificationService.notifyForTransitionEvent(
+                  recordedTransition,
+                  journey
+                );
+              } catch (notifyErr) {
+                logger?.error("Failed to dispatch transition notification", {
+                  cycleId,
+                  journeyId: journey.id,
+                  eventId: recordedTransition.id,
+                  err: notifyErr,
+                });
+              }
+            }
 
             checkedCount += 1;
             results.push({
