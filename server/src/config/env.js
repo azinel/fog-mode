@@ -5,6 +5,8 @@ const VALID_LOG_LEVELS = new Set(["error", "warn", "info", "debug", "silent"]);
 const VALID_STORAGE_DRIVERS = new Set(["file", "dynamodb"]);
 const VALID_NOTIFICATION_PROVIDERS = new Set(["local", "sns"]);
 const BODY_LIMIT_REGEX = /^\d+(b|kb|mb)$/i;
+const AWS_REGION_REGEX = /^[a-z]{2}(?:-[a-z0-9]+)+-\d+$/;
+const DYNAMODB_TABLE_NAME_REGEX = /^[a-zA-Z0-9_.-]{3,255}$/;
 
 /**
  * Error thrown when centralized environment configuration fails validation.
@@ -166,11 +168,41 @@ export function loadConfig(envSource = process.env, options = {}) {
     issues.push("JOURNEY_STORAGE_PATH must be a non-empty string");
   }
 
+  const awsRegion = (envSource.AWS_REGION || "").trim();
+  if (journeyStorageDriver === "dynamodb" && !awsRegion) {
+    issues.push(
+      "AWS_REGION is required when JOURNEY_STORAGE_DRIVER is dynamodb"
+    );
+  } else if (awsRegion && !AWS_REGION_REGEX.test(awsRegion)) {
+    issues.push("AWS_REGION must be a valid AWS region identifier (e.g. ap-south-1)");
+  }
+
   const dynamoTableName = (envSource.DYNAMODB_TABLE_NAME || "").trim();
   if (journeyStorageDriver === "dynamodb" && !dynamoTableName) {
     issues.push(
       "DYNAMODB_TABLE_NAME is required when JOURNEY_STORAGE_DRIVER is dynamodb"
     );
+  } else if (dynamoTableName && !DYNAMODB_TABLE_NAME_REGEX.test(dynamoTableName)) {
+    issues.push(
+      "DYNAMODB_TABLE_NAME must be 3-255 characters matching [a-zA-Z0-9_.-]"
+    );
+  }
+
+  let dynamodbEndpoint = (envSource.DYNAMODB_ENDPOINT || "").trim();
+  if (dynamodbEndpoint) {
+    try {
+      const parsedEndpoint = new URL(dynamodbEndpoint);
+      if (
+        parsedEndpoint.protocol !== "http:" &&
+        parsedEndpoint.protocol !== "https:"
+      ) {
+        issues.push("DYNAMODB_ENDPOINT must use http or https protocol");
+        dynamodbEndpoint = "";
+      }
+    } catch {
+      issues.push("DYNAMODB_ENDPOINT must be a valid URL");
+      dynamodbEndpoint = "";
+    }
   }
 
   const monitoringEnabledRaw = (envSource.MONITORING_ENABLED || "false")
@@ -286,7 +318,9 @@ export function loadConfig(envSource = process.env, options = {}) {
     railcoreTimeoutMs,
     journeyStorageDriver,
     journeyStoragePath,
+    awsRegion,
     dynamoTableName,
+    dynamodbEndpoint,
     monitoringEnabled,
     monitoringIntervalMs,
     monitoringCycleTimeoutMs,

@@ -1,4 +1,16 @@
-import { ConflictError, NotFoundError, StorageError } from "../utils/errors.js";
+import {
+  DeleteCommand,
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  ScanCommand,
+} from "@aws-sdk/lib-dynamodb";
+import { ConflictError, NotFoundError } from "../utils/errors.js";
+import {
+  executeDynamoCommand,
+  isConditionalFailure,
+  paginateDynamoItems,
+} from "./dynamo.helpers.js";
 import {
   buildCompositeKey,
   buildJourneyPk,
@@ -7,75 +19,82 @@ import {
   toDynamoJourneyItem,
 } from "./journey.mapper.js";
 
+const JOURNEY_STORAGE_ERROR = "Journey storage operation failed";
+const JOURNEY_LOG_LABEL = "DynamoDB journey storage error";
+
 /**
- * DynamoDB-compatible repository adapter.
- * Accepts an injected AWS SDK v3 DocumentClient-like object (`send(command)`)
- * or command runner without requiring AWS credentials at startup when unused.
+ * DynamoDB repository adapter using AWS SDK v3 DynamoDBDocumentClient commands.
  */
 export function createDynamoJourneyRepository({ docClient, tableName, logger }) {
-  function ensureClient() {
-    if (!docClient || typeof docClient.send !== "function" || !tableName) {
-      throw new StorageError("DynamoDB client or table name is not configured");
-    }
-  }
-
-  async function execute(commandInput, commandName) {
-    ensureClient();
-    try {
-      return await docClient.send({ type: commandName, input: commandInput });
-    } catch (err) {
-      if (err?.name === "ConditionalCheckFailedException") {
-        throw err;
-      }
-      logger?.error("DynamoDB journey storage error", { commandName, err });
-      throw new StorageError("Journey storage operation failed");
-    }
-  }
-
   return {
     async create(journey) {
-      const item = toDynamoJourneyItem(journey);
+      const item = toDynamoJourneyItem({
+        ...journey,
+        version: typeof journey.version === "number" ? journey.version : 1,
+      });
+
       try {
-        await execute(
-          {
+        await executeDynamoCommand(
+          docClient,
+          tableName,
+          new PutCommand({
             TableName: tableName,
             Item: item,
             ConditionExpression: "attribute_not_exists(PK)",
-          },
-          "PutCommand"
+          }),
+          {
+            logger,
+            logLabel: JOURNEY_LOG_LABEL,
+            storageErrorMessage: JOURNEY_STORAGE_ERROR,
+            rethrowConditional: true,
+          }
         );
       } catch (err) {
-        if (err?.name === "ConditionalCheckFailedException") {
+        if (isConditionalFailure(err)) {
           throw new ConflictError("Journey with this ID already exists");
         }
         throw err;
       }
+
       return fromDynamoJourneyItem(item);
     },
 
     async findById(id) {
-      const result = await execute(
-        {
+      const result = await executeDynamoCommand(
+        docClient,
+        tableName,
+        new GetCommand({
           TableName: tableName,
           Key: { PK: buildJourneyPk(id), SK: JOURNEY_SK },
-        },
-        "GetCommand"
+        }),
+        {
+          logger,
+          logLabel: JOURNEY_LOG_LABEL,
+          storageErrorMessage: JOURNEY_STORAGE_ERROR,
+        }
       );
+
       return result?.Item ? fromDynamoJourneyItem(result.Item) : null;
     },
 
     async findAll({ monitoringStatus, journeyDate } = {}) {
-      const result = await execute(
+      const rawItems = await paginateDynamoItems(
+        docClient,
+        tableName,
+        ScanCommand,
         {
           TableName: tableName,
           FilterExpression: "entityType = :entityType",
           ExpressionAttributeValues: { ":entityType": "JOURNEY" },
         },
-        "ScanCommand"
+        {
+          logger,
+          logLabel: JOURNEY_LOG_LABEL,
+          storageErrorMessage: JOURNEY_STORAGE_ERROR,
+        }
       );
 
-      const items = Array.isArray(result?.Items) ? result.Items : [];
-      return items
+      return rawItems
         .map(fromDynamoJourneyItem)
         .filter((journey) => {
           if (monitoringStatus && journey.monitoringStatus !== monitoringStatus) {
@@ -103,7 +122,10 @@ export function createDynamoJourneyRepository({ docClient, tableName, logger }) 
         journeyDate,
       });
 
-      const result = await execute(
+      const rawItems = await paginateDynamoItems(
+        docClient,
+        tableName,
+        QueryCommand,
         {
           TableName: tableName,
           IndexName: "GSI1",
@@ -113,11 +135,19 @@ export function createDynamoJourneyRepository({ docClient, tableName, logger }) 
             ":sk": `COMPOSITE#${targetComposite}`,
           },
         },
-        "QueryCommand"
+        {
+          logger,
+          logLabel: JOURNEY_LOG_LABEL,
+          storageErrorMessage: JOURNEY_STORAGE_ERROR,
+          shouldStop: (items) =>
+            items.some(
+              (item) =>
+                item.id !== excludeId && item.monitoringStatus !== "ARCHIVED"
+            ),
+        }
       );
 
-      const items = Array.isArray(result?.Items) ? result.Items : [];
-      const match = items
+      const match = rawItems
         .map(fromDynamoJourneyItem)
         .find(
           (journey) =>
@@ -127,32 +157,74 @@ export function createDynamoJourneyRepository({ docClient, tableName, logger }) 
       return match || null;
     },
 
-    async update(id, updates) {
-      const existing = await this.findById(id);
-      if (!existing) {
+    async update(id, updates, options = {}) {
+      const existingResult = await executeDynamoCommand(
+        docClient,
+        tableName,
+        new GetCommand({
+          TableName: tableName,
+          Key: { PK: buildJourneyPk(id), SK: JOURNEY_SK },
+        }),
+        {
+          logger,
+          logLabel: JOURNEY_LOG_LABEL,
+          storageErrorMessage: JOURNEY_STORAGE_ERROR,
+        }
+      );
+
+      if (!existingResult?.Item) {
         throw new NotFoundError(`Journey not found: ${id}`);
       }
 
+      const hasStoredVersion = typeof existingResult.Item.version === "number";
+      const currentVersion = hasStoredVersion ? existingResult.Item.version : 1;
+
+      if (
+        options?.expectedVersion !== undefined &&
+        currentVersion !== options.expectedVersion
+      ) {
+        throw new ConflictError("Journey was modified concurrently; please retry");
+      }
+
+      const existing = fromDynamoJourneyItem(existingResult.Item);
       const updatedJourney = {
         ...existing,
         ...updates,
         id: existing.id,
         createdAt: existing.createdAt,
+        version: currentVersion + 1,
       };
       const item = toDynamoJourneyItem(updatedJourney);
 
       try {
-        await execute(
-          {
+        await executeDynamoCommand(
+          docClient,
+          tableName,
+          new PutCommand({
             TableName: tableName,
             Item: item,
-            ConditionExpression: "attribute_exists(PK)",
-          },
-          "PutCommand"
+            ConditionExpression: hasStoredVersion
+              ? "attribute_exists(PK) AND #version = :expectedVersion"
+              : "attribute_exists(PK) AND attribute_not_exists(#version)",
+            ExpressionAttributeNames: { "#version": "version" },
+            ...(hasStoredVersion
+              ? { ExpressionAttributeValues: { ":expectedVersion": currentVersion } }
+              : {}),
+          }),
+          {
+            logger,
+            logLabel: JOURNEY_LOG_LABEL,
+            storageErrorMessage: JOURNEY_STORAGE_ERROR,
+            rethrowConditional: true,
+          }
         );
       } catch (err) {
-        if (err?.name === "ConditionalCheckFailedException") {
-          throw new NotFoundError(`Journey not found: ${id}`);
+        if (isConditionalFailure(err)) {
+          const latest = await this.findById(id);
+          if (!latest) {
+            throw new NotFoundError(`Journey not found: ${id}`);
+          }
+          throw new ConflictError("Journey was modified concurrently; please retry");
         }
         throw err;
       }
@@ -162,20 +234,28 @@ export function createDynamoJourneyRepository({ docClient, tableName, logger }) 
 
     async delete(id) {
       try {
-        const result = await execute(
-          {
+        const result = await executeDynamoCommand(
+          docClient,
+          tableName,
+          new DeleteCommand({
             TableName: tableName,
             Key: { PK: buildJourneyPk(id), SK: JOURNEY_SK },
             ConditionExpression: "attribute_exists(PK)",
             ReturnValues: "ALL_OLD",
-          },
-          "DeleteCommand"
+          }),
+          {
+            logger,
+            logLabel: JOURNEY_LOG_LABEL,
+            storageErrorMessage: JOURNEY_STORAGE_ERROR,
+            rethrowConditional: true,
+          }
         );
+
         return result?.Attributes
           ? fromDynamoJourneyItem(result.Attributes)
           : { id };
       } catch (err) {
-        if (err?.name === "ConditionalCheckFailedException") {
+        if (isConditionalFailure(err)) {
           throw new NotFoundError(`Journey not found: ${id}`);
         }
         throw err;

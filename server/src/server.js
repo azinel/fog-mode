@@ -1,6 +1,7 @@
 import { loadConfig } from "./config/env.js";
 import { createLogger } from "./utils/logger.js";
 import { createApp } from "./app.js";
+import { createDynamoDocClient } from "./repositories/dynamoClient.js";
 
 function startServer() {
   let config;
@@ -19,7 +20,18 @@ function startServer() {
     secretValues: [config.railcoreKey],
   });
 
-  const app = createApp({ config, logger });
+  const dynamoDocClient =
+    config.journeyStorageDriver === "dynamodb"
+      ? createDynamoDocClient({ config })
+      : undefined;
+
+  const app = createApp({
+    config,
+    logger,
+    services: {
+      dynamoDocClient,
+    },
+  });
 
   const server = app.listen(config.port, config.host, () => {
     logger.info("Fog Mode server listening", {

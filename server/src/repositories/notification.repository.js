@@ -1,7 +1,26 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { NotFoundError, StorageError } from "../utils/errors.js";
+import {
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  ScanCommand,
+  TransactWriteCommand,
+} from "@aws-sdk/lib-dynamodb";
+import { ConflictError, NotFoundError, StorageError } from "../utils/errors.js";
+import {
+  executeDynamoCommand,
+  isConditionalFailure,
+  paginateDynamoItems,
+} from "./dynamo.helpers.js";
 import { buildJourneyPk } from "./journey.mapper.js";
+
+const NOTIFICATION_STORAGE_ERROR = "Notification storage operation failed";
+const NOTIFICATION_LOG_LABEL = "DynamoDB notification storage error";
+
+function buildDedupeLockPk(dedupeKey) {
+  return `NOTIFICATION_DEDUPE#${dedupeKey}`;
+}
 
 function toDynamoNotificationItem(notification) {
   return {
@@ -10,6 +29,7 @@ function toDynamoNotificationItem(notification) {
     GSI1PK: buildJourneyPk(notification.journeyId),
     GSI1SK: `NOTIFICATION#${notification.eventTimestamp}#${notification.id}`,
     entityType: "NOTIFICATION",
+    version: typeof notification.version === "number" ? notification.version : 1,
     ...notification,
   };
 }
@@ -40,6 +60,7 @@ function fromDynamoNotificationItem(item) {
     maxRetries: item.maxRetries,
     lastError: item.lastError ?? null,
     deliveryReceipt: item.deliveryReceipt ?? null,
+    version: typeof item.version === "number" ? item.version : 1,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
     sentAt: item.sentAt ?? null,
@@ -169,7 +190,7 @@ export function createFileNotificationRepository({ filePath, logger }) {
       });
     },
 
-    async update(id, updates) {
+    async update(id, updates, options = {}) {
       return enqueue(async () => {
         const items = await readItems();
         const index = items.findIndex((item) => item.id === id);
@@ -179,12 +200,22 @@ export function createFileNotificationRepository({ filePath, logger }) {
         }
 
         const existing = fromDynamoNotificationItem(items[index]);
+        if (
+          options?.expectedVersion !== undefined &&
+          existing.version !== options.expectedVersion
+        ) {
+          throw new ConflictError(
+            "Notification was modified concurrently; please retry"
+          );
+        }
+
         const updated = {
           ...existing,
           ...updates,
           id: existing.id,
           eventId: existing.eventId,
           createdAt: existing.createdAt,
+          version: existing.version + 1,
         };
         const dynamoItem = toDynamoNotificationItem(updated);
         items[index] = dynamoItem;
@@ -196,52 +227,94 @@ export function createFileNotificationRepository({ filePath, logger }) {
 }
 
 /**
- * DynamoDB-compatible repository adapter for notifications.
+ * DynamoDB repository adapter for notifications using AWS SDK v3 commands.
+ * Enforces uniqueness on both notification ID and dedupeKey via TransactWriteCommand,
+ * paginates queries/scans, and uses optimistic locking on updates.
  */
 export function createDynamoNotificationRepository({
   docClient,
   tableName,
   logger,
 }) {
-  function ensureClient() {
-    if (!docClient || typeof docClient.send !== "function" || !tableName) {
-      throw new StorageError("DynamoDB client or table name is not configured");
-    }
-  }
-
-  async function execute(commandInput, commandName) {
-    ensureClient();
-    try {
-      return await docClient.send({ type: commandName, input: commandInput });
-    } catch (err) {
-      if (err?.name === "ConditionalCheckFailedException") {
-        throw err;
-      }
-      logger?.error("DynamoDB notification storage error", { commandName, err });
-      throw new StorageError("Notification storage operation failed");
-    }
-  }
-
   return {
     async createIfNotExists(notification) {
-      const item = toDynamoNotificationItem(notification);
-      try {
-        await execute(
-          {
+      const item = toDynamoNotificationItem({
+        ...notification,
+        version:
+          typeof notification.version === "number" ? notification.version : 1,
+      });
+
+      const command = notification.dedupeKey
+        ? new TransactWriteCommand({
+            TransactItems: [
+              {
+                Put: {
+                  TableName: tableName,
+                  Item: item,
+                  ConditionExpression: "attribute_not_exists(PK)",
+                },
+              },
+              {
+                Put: {
+                  TableName: tableName,
+                  Item: {
+                    PK: buildDedupeLockPk(notification.dedupeKey),
+                    SK: "UNIQUE",
+                    entityType: "NOTIFICATION_DEDUPE_KEY",
+                    notificationId: notification.id,
+                    eventId: notification.eventId,
+                    dedupeKey: notification.dedupeKey,
+                    createdAt: notification.createdAt,
+                  },
+                  ConditionExpression: "attribute_not_exists(PK)",
+                },
+              },
+            ],
+          })
+        : new PutCommand({
             TableName: tableName,
             Item: item,
             ConditionExpression: "attribute_not_exists(PK)",
-          },
-          "PutCommand"
-        );
+          });
+
+      try {
+        await executeDynamoCommand(docClient, tableName, command, {
+          logger,
+          logLabel: NOTIFICATION_LOG_LABEL,
+          storageErrorMessage: NOTIFICATION_STORAGE_ERROR,
+          rethrowConditional: true,
+        });
+
         return {
           created: true,
           duplicate: false,
           notification: fromDynamoNotificationItem(item),
         };
       } catch (err) {
-        if (err?.name === "ConditionalCheckFailedException") {
-          const existing = await this.findById(notification.id);
+        if (isConditionalFailure(err)) {
+          let existing = await this.findById(notification.id);
+          if (!existing && notification.dedupeKey) {
+            const lockResult = await executeDynamoCommand(
+              docClient,
+              tableName,
+              new GetCommand({
+                TableName: tableName,
+                Key: {
+                  PK: buildDedupeLockPk(notification.dedupeKey),
+                  SK: "UNIQUE",
+                },
+              }),
+              {
+                logger,
+                logLabel: NOTIFICATION_LOG_LABEL,
+                storageErrorMessage: NOTIFICATION_STORAGE_ERROR,
+              }
+            );
+            if (lockResult?.Item?.notificationId) {
+              existing = await this.findById(lockResult.Item.notificationId);
+            }
+          }
+
           return {
             created: false,
             duplicate: true,
@@ -253,41 +326,63 @@ export function createDynamoNotificationRepository({
     },
 
     async findById(id) {
-      const result = await execute(
-        {
+      const result = await executeDynamoCommand(
+        docClient,
+        tableName,
+        new GetCommand({
           TableName: tableName,
           Key: { PK: `NOTIFICATION#${id}`, SK: "METADATA" },
-        },
-        "GetCommand"
+        }),
+        {
+          logger,
+          logLabel: NOTIFICATION_LOG_LABEL,
+          storageErrorMessage: NOTIFICATION_STORAGE_ERROR,
+        }
       );
+
       return result?.Item ? fromDynamoNotificationItem(result.Item) : null;
     },
 
     async findAll({ journeyId, status, type, limit } = {}) {
-      const result = journeyId
-        ? await execute(
+      const rawItems = journeyId
+        ? await paginateDynamoItems(
+            docClient,
+            tableName,
+            QueryCommand,
             {
               TableName: tableName,
               IndexName: "GSI1",
-              KeyConditionExpression: "GSI1PK = :pk AND begins_with(GSI1SK, :sk)",
+              KeyConditionExpression:
+                "GSI1PK = :pk AND begins_with(GSI1SK, :sk)",
               ExpressionAttributeValues: {
                 ":pk": buildJourneyPk(journeyId),
                 ":sk": "NOTIFICATION#",
               },
               ScanIndexForward: false,
             },
-            "QueryCommand"
+            {
+              logger,
+              logLabel: NOTIFICATION_LOG_LABEL,
+              storageErrorMessage: NOTIFICATION_STORAGE_ERROR,
+            }
           )
-        : await execute(
+        : await paginateDynamoItems(
+            docClient,
+            tableName,
+            ScanCommand,
             {
               TableName: tableName,
               FilterExpression: "entityType = :entityType",
               ExpressionAttributeValues: { ":entityType": "NOTIFICATION" },
             },
-            "ScanCommand"
+            {
+              logger,
+              logLabel: NOTIFICATION_LOG_LABEL,
+              storageErrorMessage: NOTIFICATION_STORAGE_ERROR,
+            }
           );
 
-      let results = (Array.isArray(result?.Items) ? result.Items : [])
+      let results = rawItems
         .map(fromDynamoNotificationItem)
         .filter((item) => {
           if (status && item.status !== status) return false;
@@ -302,29 +397,83 @@ export function createDynamoNotificationRepository({
       return results;
     },
 
-    async update(id, updates) {
-      const existing = await this.findById(id);
-      if (!existing) {
+    async update(id, updates, options = {}) {
+      const existingResult = await executeDynamoCommand(
+        docClient,
+        tableName,
+        new GetCommand({
+          TableName: tableName,
+          Key: { PK: `NOTIFICATION#${id}`, SK: "METADATA" },
+        }),
+        {
+          logger,
+          logLabel: NOTIFICATION_LOG_LABEL,
+          storageErrorMessage: NOTIFICATION_STORAGE_ERROR,
+        }
+      );
+
+      if (!existingResult?.Item) {
         throw new NotFoundError(`Notification not found: ${id}`);
       }
 
+      const hasStoredVersion = typeof existingResult.Item.version === "number";
+      const currentVersion = hasStoredVersion ? existingResult.Item.version : 1;
+
+      if (
+        options?.expectedVersion !== undefined &&
+        currentVersion !== options.expectedVersion
+      ) {
+        throw new ConflictError(
+          "Notification was modified concurrently; please retry"
+        );
+      }
+
+      const existing = fromDynamoNotificationItem(existingResult.Item);
       const updated = {
         ...existing,
         ...updates,
         id: existing.id,
         eventId: existing.eventId,
         createdAt: existing.createdAt,
+        version: currentVersion + 1,
       };
       const item = toDynamoNotificationItem(updated);
 
-      await execute(
-        {
-          TableName: tableName,
-          Item: item,
-          ConditionExpression: "attribute_exists(PK)",
-        },
-        "PutCommand"
-      );
+      try {
+        await executeDynamoCommand(
+          docClient,
+          tableName,
+          new PutCommand({
+            TableName: tableName,
+            Item: item,
+            ConditionExpression: hasStoredVersion
+              ? "attribute_exists(PK) AND #version = :expectedVersion"
+              : "attribute_exists(PK) AND attribute_not_exists(#version)",
+            ExpressionAttributeNames: { "#version": "version" },
+            ...(hasStoredVersion
+              ? { ExpressionAttributeValues: { ":expectedVersion": currentVersion } }
+              : {}),
+          }),
+          {
+            logger,
+            logLabel: NOTIFICATION_LOG_LABEL,
+            storageErrorMessage: NOTIFICATION_STORAGE_ERROR,
+            rethrowConditional: true,
+          }
+        );
+      } catch (err) {
+        if (isConditionalFailure(err)) {
+          const latest = await this.findById(id);
+          if (!latest) {
+            throw new NotFoundError(`Notification not found: ${id}`);
+          }
+          throw new ConflictError(
+            "Notification was modified concurrently; please retry"
+          );
+        }
+        throw err;
+      }
+
       return fromDynamoNotificationItem(item);
     },
   };

@@ -340,10 +340,16 @@ export function createJourneyService({
         }
       }
 
-      return journeyRepository.update(id, {
-        ...updates,
-        updatedAt: new Date().toISOString(),
-      });
+      return journeyRepository.update(
+        id,
+        {
+          ...updates,
+          updatedAt: new Date().toISOString(),
+        },
+        existing.version !== undefined
+          ? { expectedVersion: existing.version }
+          : undefined
+      );
     },
 
     async deleteJourney(id) {

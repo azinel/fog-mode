@@ -18,15 +18,62 @@ test("loadConfig applies defaults in test environment", () => {
   assert.equal(Object.isFrozen(config), true);
 });
 
-test("loadConfig requires DYNAMODB_TABLE_NAME when JOURNEY_STORAGE_DRIVER is dynamodb", () => {
+test("loadConfig requires DYNAMODB_TABLE_NAME and AWS_REGION when JOURNEY_STORAGE_DRIVER is dynamodb", () => {
   assert.throws(
     () =>
       loadConfig(
         { NODE_ENV: "test", JOURNEY_STORAGE_DRIVER: "dynamodb" },
         { loadDotenv: false }
       ),
-    (err) => err instanceof ConfigError && /DYNAMODB_TABLE_NAME/.test(err.message)
+    (err) =>
+      err instanceof ConfigError &&
+      /DYNAMODB_TABLE_NAME/.test(err.message) &&
+      /AWS_REGION/.test(err.message)
   );
+
+  assert.throws(
+    () =>
+      loadConfig(
+        {
+          NODE_ENV: "test",
+          JOURNEY_STORAGE_DRIVER: "dynamodb",
+          DYNAMODB_TABLE_NAME: "fog-mode-table",
+          AWS_REGION: "not_a_region",
+        },
+        { loadDotenv: false }
+      ),
+    (err) => err instanceof ConfigError && /AWS_REGION/.test(err.message)
+  );
+
+  assert.throws(
+    () =>
+      loadConfig(
+        {
+          NODE_ENV: "test",
+          JOURNEY_STORAGE_DRIVER: "dynamodb",
+          DYNAMODB_TABLE_NAME: "bad table!",
+          AWS_REGION: "ap-south-1",
+        },
+        { loadDotenv: false }
+      ),
+    (err) =>
+      err instanceof ConfigError && /DYNAMODB_TABLE_NAME/.test(err.message)
+  );
+
+  const valid = loadConfig(
+    {
+      NODE_ENV: "test",
+      JOURNEY_STORAGE_DRIVER: "dynamodb",
+      DYNAMODB_TABLE_NAME: "fog-mode-table",
+      AWS_REGION: "ap-south-1",
+      DYNAMODB_ENDPOINT: "http://localhost:8000",
+    },
+    { loadDotenv: false }
+  );
+  assert.equal(valid.journeyStorageDriver, "dynamodb");
+  assert.equal(valid.dynamoTableName, "fog-mode-table");
+  assert.equal(valid.awsRegion, "ap-south-1");
+  assert.equal(valid.dynamodbEndpoint, "http://localhost:8000");
 });
 
 test("loadConfig requires SNS_TOPIC_ARN when NOTIFICATION_PROVIDER is sns", () => {

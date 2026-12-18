@@ -11,6 +11,7 @@ import * as connectionRiskService from "./services/connectionRisk.service.js";
 import { createJourneyRepository } from "./repositories/journey.repository.js";
 import { createMonitoringEventRepository } from "./repositories/monitoringEvent.repository.js";
 import { createNotificationRepository } from "./repositories/notification.repository.js";
+import { createDynamoDocClient } from "./repositories/dynamoClient.js";
 import { createNotificationAdapter } from "./notifications/notification.adapter.js";
 import { createJourneyService } from "./services/journey.service.js";
 import { createNotificationService } from "./services/notification.service.js";
@@ -50,12 +51,17 @@ export function createApp({ config, logger, services = {} }) {
       logger: appLogger,
     });
   const riskService = services.connectionRiskService || connectionRiskService;
+  const dynamoDocClient =
+    services.dynamoDocClient ||
+    (config.journeyStorageDriver === "dynamodb"
+      ? createDynamoDocClient({ config })
+      : undefined);
   const journeyRepository =
     services.journeyRepository ||
     createJourneyRepository({
       config,
       logger: appLogger,
-      docClient: services.dynamoDocClient,
+      docClient: dynamoDocClient,
     });
   const journeyService =
     services.journeyService ||
@@ -69,14 +75,14 @@ export function createApp({ config, logger, services = {} }) {
     createMonitoringEventRepository({
       config,
       logger: appLogger,
-      docClient: services.dynamoDocClient,
+      docClient: dynamoDocClient,
     });
   const notificationRepository =
     services.notificationRepository ||
     createNotificationRepository({
       config,
       logger: appLogger,
-      docClient: services.dynamoDocClient,
+      docClient: dynamoDocClient,
     });
   const notificationAdapter =
     services.notificationAdapter ||

@@ -12,6 +12,7 @@ import {
   createDynamoNotificationRepository,
   createFileNotificationRepository,
 } from "../src/repositories/notification.repository.js";
+import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { createLocalNotificationAdapter } from "../src/notifications/localNotification.adapter.js";
 import { createSnsNotificationAdapter } from "../src/notifications/snsNotification.adapter.js";
 import {
@@ -311,20 +312,22 @@ test("AWS SNS adapter sends PublishCommand with sanitized payload and DynamoDB r
     tableName: "fog-mode-table",
     docClient: {
       async send(cmd) {
-        if (cmd.type === "PutCommand") {
-          const item = cmd.input.Item;
-          if (
-            cmd.input.ConditionExpression === "attribute_not_exists(PK)" &&
-            store.has(item.PK)
-          ) {
-            const err = new Error("Exists");
-            err.name = "ConditionalCheckFailedException";
-            throw err;
+        if (cmd instanceof TransactWriteCommand) {
+          for (const entry of cmd.input.TransactItems) {
+            const item = entry.Put.Item;
+            if (store.has(item.PK)) {
+              const err = new Error("Transaction cancelled");
+              err.name = "TransactionCanceledException";
+              err.CancellationReasons = [{ Code: "ConditionalCheckFailed" }];
+              throw err;
+            }
           }
-          store.set(item.PK, item);
+          for (const entry of cmd.input.TransactItems) {
+            store.set(entry.Put.Item.PK, entry.Put.Item);
+          }
           return {};
         }
-        if (cmd.type === "GetCommand") {
+        if (cmd instanceof GetCommand) {
           return { Item: store.get(cmd.input.Key.PK) };
         }
         return {};

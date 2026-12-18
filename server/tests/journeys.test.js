@@ -8,6 +8,13 @@ import { loadConfig } from "../src/config/env.js";
 import { createLogger } from "../src/utils/logger.js";
 import { createFileJourneyRepository } from "../src/repositories/fileJourney.repository.js";
 import { createDynamoJourneyRepository } from "../src/repositories/dynamoJourney.repository.js";
+import {
+  DeleteCommand,
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  ScanCommand,
+} from "@aws-sdk/lib-dynamodb";
 import { ConflictError, NotFoundError, StorageError } from "../src/utils/errors.js";
 
 async function withTempDir(fn) {
@@ -112,7 +119,7 @@ test("dynamoJourneyRepository uses DynamoDB single-table keys and maps errors cl
   const mockDocClient = {
     async send(command) {
       sentCommands.push(command);
-      if (command.type === "PutCommand") {
+      if (command instanceof PutCommand) {
         const item = command.input.Item;
         if (
           command.input.ConditionExpression === "attribute_not_exists(PK)" &&
@@ -125,10 +132,10 @@ test("dynamoJourneyRepository uses DynamoDB single-table keys and maps errors cl
         store.set(item.PK, item);
         return {};
       }
-      if (command.type === "GetCommand") {
+      if (command instanceof GetCommand) {
         return { Item: store.get(command.input.Key.PK) };
       }
-      if (command.type === "DeleteCommand") {
+      if (command instanceof DeleteCommand) {
         const key = command.input.Key.PK;
         if (!store.has(key)) {
           const err = new Error("Condition failed");
@@ -139,10 +146,10 @@ test("dynamoJourneyRepository uses DynamoDB single-table keys and maps errors cl
         store.delete(key);
         return { Attributes: existing };
       }
-      if (command.type === "ScanCommand") {
+      if (command instanceof ScanCommand) {
         return { Items: Array.from(store.values()) };
       }
-      if (command.type === "QueryCommand") {
+      if (command instanceof QueryCommand) {
         const pk = command.input.ExpressionAttributeValues[":pk"];
         const sk = command.input.ExpressionAttributeValues[":sk"];
         return {

@@ -144,7 +144,7 @@ export function createFileJourneyRepository({ filePath, logger }) {
       });
     },
 
-    async update(id, updates) {
+    async update(id, updates, options = {}) {
       return enqueue(async () => {
         const items = await readItems();
         const pk = buildJourneyPk(id);
@@ -155,11 +155,19 @@ export function createFileJourneyRepository({ filePath, logger }) {
         }
 
         const existing = fromDynamoJourneyItem(items[index]);
+        if (
+          options?.expectedVersion !== undefined &&
+          existing.version !== options.expectedVersion
+        ) {
+          throw new ConflictError("Journey was modified concurrently; please retry");
+        }
+
         const updatedJourney = {
           ...existing,
           ...updates,
           id: existing.id,
           createdAt: existing.createdAt,
+          version: existing.version + 1,
         };
 
         const dynamoItem = toDynamoJourneyItem(updatedJourney);

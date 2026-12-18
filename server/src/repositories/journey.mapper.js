@@ -36,6 +36,7 @@ export function toDynamoJourneyItem(journey) {
     lastCheckStatus: journey.lastCheckStatus ?? null,
     lastCheckError: journey.lastCheckError ?? null,
     lastTransitionAt: journey.lastTransitionAt ?? null,
+    version: typeof journey.version === "number" ? journey.version : 1,
     createdAt: journey.createdAt,
     updatedAt: journey.updatedAt,
   };
@@ -60,6 +61,7 @@ export function fromDynamoJourneyItem(item) {
     lastCheckStatus: item.lastCheckStatus ?? null,
     lastCheckError: item.lastCheckError ?? null,
     lastTransitionAt: item.lastTransitionAt ?? null,
+    version: typeof item.version === "number" ? item.version : 1,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
   };

@@ -113,14 +113,20 @@ export function createNotificationService({
         const receipt = await deliveryAdapter.send(current);
         const now = new Date().toISOString();
 
-        current = await notificationRepository.update(current.id, {
-          status: "SENT",
-          attemptCount: nextAttemptCount,
-          lastError: null,
-          deliveryReceipt: receipt,
-          sentAt: receipt?.deliveredAt || now,
-          updatedAt: now,
-        });
+        current = await notificationRepository.update(
+          current.id,
+          {
+            status: "SENT",
+            attemptCount: nextAttemptCount,
+            lastError: null,
+            deliveryReceipt: receipt,
+            sentAt: receipt?.deliveredAt || now,
+            updatedAt: now,
+          },
+          current.version !== undefined
+            ? { expectedVersion: current.version }
+            : undefined
+        );
 
         return current;
       } catch (err) {
@@ -141,12 +147,18 @@ export function createNotificationService({
           }
         );
 
-        current = await notificationRepository.update(current.id, {
-          status: isFinalAttempt ? "FAILED" : "PENDING",
-          attemptCount: nextAttemptCount,
-          lastError: safeError,
-          updatedAt: now,
-        });
+        current = await notificationRepository.update(
+          current.id,
+          {
+            status: isFinalAttempt ? "FAILED" : "PENDING",
+            attemptCount: nextAttemptCount,
+            lastError: safeError,
+            updatedAt: now,
+          },
+          current.version !== undefined
+            ? { expectedVersion: current.version }
+            : undefined
+        );
 
         if (!isFinalAttempt) {
           await delay(retryDelayMs);
@@ -277,11 +289,17 @@ export function createNotificationService({
         });
       }
 
-      const reset = await notificationRepository.update(existing.id, {
-        status: "PENDING",
-        lastError: null,
-        updatedAt: new Date().toISOString(),
-      });
+      const reset = await notificationRepository.update(
+        existing.id,
+        {
+          status: "PENDING",
+          lastError: null,
+          updatedAt: new Date().toISOString(),
+        },
+        existing.version !== undefined
+          ? { expectedVersion: existing.version }
+          : undefined
+      );
 
       return deliverWithRetries(reset);
     },

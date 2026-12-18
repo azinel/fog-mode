@@ -239,14 +239,20 @@ export function createMonitoringService({
               }
             }
 
-            await journeyRepository.update(journey.id, {
-              latestRisk: newRisk,
-              latestRiskAssessment: assessment,
-              lastCheckedAt: checkedAt,
-              lastCheckStatus: "SUCCEEDED",
-              lastCheckError: null,
-              ...(recordedTransition ? { lastTransitionAt: checkedAt } : {}),
-            });
+            await journeyRepository.update(
+              journey.id,
+              {
+                latestRisk: newRisk,
+                latestRiskAssessment: assessment,
+                lastCheckedAt: checkedAt,
+                lastCheckStatus: "SUCCEEDED",
+                lastCheckError: null,
+                ...(recordedTransition ? { lastTransitionAt: checkedAt } : {}),
+              },
+              journey.version !== undefined
+                ? { expectedVersion: journey.version }
+                : undefined
+            );
 
             if (recordedTransition && notificationService) {
               try {
