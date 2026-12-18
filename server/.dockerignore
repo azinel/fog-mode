@@ -1,0 +1,15 @@
+node_modules
+npm-debug.log*
+.env
+.env.*
+data
+tests
+*.test.js
+test.js
+test-*.js
+risk-test.js
+live.js
+.git
+.gitignore
+Dockerfile
+.dockerignore
