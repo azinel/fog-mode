@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "client/**"
+      - "server/**"
       - ".github/workflows/frontend-deploy.yml"
   workflow_dispatch:
 
@@ -19,9 +20,6 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: client
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,15 +29,24 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: client/package-lock.json
+          cache-dependency-path: |
+            client/package-lock.json
+            server/package-lock.json
 
-      - name: Install dependencies
+      - name: Install frontend dependencies
+        working-directory: client
         run: npm ci
 
-      - name: Run tests
+      - name: Install backend dependencies (required by frontend integration tests)
+        working-directory: server
+        run: npm ci
+
+      - name: Run frontend tests
+        working-directory: client
         run: npm test
 
-      - name: Build
+      - name: Build frontend
+        working-directory: client
         run: npm run build
         env:
           VITE_API_BASE_URL: https://fo-fd013601e8f04daa9a666264ed959cf1.ecs.ap-southeast-2.on.aws
@@ -51,4 +58,4 @@ jobs:
           aws-region: ap-southeast-2
 
       - name: Deploy to S3
-        run: aws s3 sync dist/ s3://fog-mode-frontend/ --delete --region ap-southeast-2
+        run: aws s3 sync client/dist/ s3://fog-mode-frontend/ --delete --region ap-southeast-2
