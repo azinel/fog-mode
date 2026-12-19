@@ -8,6 +8,8 @@ const VALID_MONITORING_SCHEDULER_MODES = new Set(["local", "external"]);
 const BODY_LIMIT_REGEX = /^\d+(b|kb|mb)$/i;
 const AWS_REGION_REGEX = /^[a-z]{2}(?:-[a-z0-9]+)+-\d+$/;
 const DYNAMODB_TABLE_NAME_REGEX = /^[a-zA-Z0-9_.-]{3,255}$/;
+const SNS_TOPIC_ARN_REGEX =
+  /^arn:aws(?:-[a-z]+)*:sns:[a-z]{2}(?:-[a-z0-9]+)+-\d+:\d{12}:[a-zA-Z0-9._-]+(?:\.fifo)?$/;
 
 /**
  * Error thrown when centralized environment configuration fails validation.
@@ -317,9 +319,25 @@ export function loadConfig(envSource = process.env, options = {}) {
   );
 
   const snsTopicArn = (envSource.SNS_TOPIC_ARN || "").trim();
-  if (notificationProvider === "sns" && !snsTopicArn) {
+  if (notificationProvider === "sns") {
+    if (!snsTopicArn) {
+      issues.push(
+        "SNS_TOPIC_ARN is required when NOTIFICATION_PROVIDER is sns"
+      );
+    } else if (!SNS_TOPIC_ARN_REGEX.test(snsTopicArn)) {
+      issues.push(
+        "SNS_TOPIC_ARN must be a valid Amazon SNS topic ARN (e.g. arn:aws:sns:ap-southeast-2:123456789012:fog-mode-alerts)"
+      );
+    }
+
+    if (!awsRegion && journeyStorageDriver !== "dynamodb") {
+      issues.push(
+        "AWS_REGION is required when NOTIFICATION_PROVIDER is sns"
+      );
+    }
+  } else if (snsTopicArn && !SNS_TOPIC_ARN_REGEX.test(snsTopicArn)) {
     issues.push(
-      "SNS_TOPIC_ARN is required when NOTIFICATION_PROVIDER is sns"
+      "SNS_TOPIC_ARN must be a valid Amazon SNS topic ARN (e.g. arn:aws:sns:ap-southeast-2:123456789012:fog-mode-alerts)"
     );
   }
 

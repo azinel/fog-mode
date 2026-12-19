@@ -1,9 +1,9 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  Fog Mode Phase 1 event-driven monitoring infrastructure:
-  EventBridge scheduled rule + Node.js 22 AWS Lambda monitoring runner.
-  Reuses the existing DynamoDB single table without modifying live tables.
+  Fog Mode event-driven monitoring and SNS alerting infrastructure:
+  EventBridge scheduled rule + Node.js 22 AWS Lambda monitoring runner + Amazon SNS alerts.
+  Reuses the existing DynamoDB single table and Secrets Manager secret without modifying live tables.
 
 Parameters:
   Environment:
@@ -111,6 +111,57 @@ Parameters:
     MaxValue: 900
     Description: Lambda execution timeout in seconds (keep above MonitoringCycleTimeoutMs).
 
+  NotificationProvider:
+    Type: String
+    Default: sns
+    AllowedValues:
+      - local
+      - sns
+    Description: >
+      Notification delivery provider for monitoring transitions. Keep "sns" for AWS;
+      "local" is only for local development.
+
+  SnsTopicArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:aws(?:-[a-z]+)*:sns:[a-z]{2}(?:-[a-z0-9]+)+-\\d+:\\d{12}:[a-zA-Z0-9._-]+(?:\\.fifo)?$"
+    Description: >
+      Optional existing Amazon SNS topic ARN in ap-southeast-2. Leave empty with
+      NotificationProvider=sns to create a new topic in this stack.
+
+  EcsTaskRoleName:
+    Type: String
+    Default: ""
+    Description: >
+      Optional existing ECS task role name (e.g. FogModeDynamoDBTaskRole) to receive
+      least-privilege sns:Publish permission scoped to the alerts topic.
+
+  NotificationMaxRetries:
+    Type: Number
+    Default: 2
+    MinValue: 0
+    MaxValue: 5
+    Description: Maximum bounded retries after initial notification delivery failure.
+
+  NotificationRetryDelayMs:
+    Type: Number
+    Default: 50
+    MinValue: 0
+    MaxValue: 10000
+    Description: Delay between notification delivery retry attempts (ms).
+
+Conditions:
+  UseSnsNotifications: !Equals [!Ref NotificationProvider, "sns"]
+  UseExistingSnsTopic: !And
+    - !Condition UseSnsNotifications
+    - !Not [!Equals [!Ref SnsTopicArn, ""]]
+  CreateSnsTopic: !And
+    - !Condition UseSnsNotifications
+    - !Equals [!Ref SnsTopicArn, ""]
+  AttachEcsSnsPolicy: !And
+    - !Condition UseSnsNotifications
+    - !Not [!Equals [!Ref EcsTaskRoleName, ""]]
+
 Resources:
   MonitoringLogGroup:
     Type: AWS::Logs::LogGroup
@@ -183,9 +234,60 @@ Resources:
         - Key: Environment
           Value: !Ref Environment
 
+  MonitoringAlertsTopic:
+    Type: AWS::SNS::Topic
+    Condition: CreateSnsTopic
+    Properties:
+      TopicName: !Sub "${AWS::StackName}-alerts"
+      DisplayName: "Fog Mode Alerts"
+      Tags:
+        - Key: Project
+          Value: fog-mode
+        - Key: Component
+          Value: monitoring-notifications
+        - Key: Environment
+          Value: !Ref Environment
+
+  MonitoringLambdaSnsPublishPolicy:
+    Type: AWS::IAM::Policy
+    Condition: UseSnsNotifications
+    Properties:
+      PolicyName: SnsPublishAlerts
+      Roles:
+        - !Ref MonitoringFunctionRole
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: PublishFogModeAlerts
+            Effect: Allow
+            Action:
+              - sns:Publish
+            Resource: !If
+              - UseExistingSnsTopic
+              - !Ref SnsTopicArn
+              - !Ref MonitoringAlertsTopic
+
+  EcsTaskSnsPublishPolicy:
+    Type: AWS::IAM::Policy
+    Condition: AttachEcsSnsPolicy
+    Properties:
+      PolicyName: FogModeEcsSnsPublishAlerts
+      Roles:
+        - !Ref EcsTaskRoleName
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: PublishFogModeAlertsFromEcs
+            Effect: Allow
+            Action:
+              - sns:Publish
+            Resource: !If
+              - UseExistingSnsTopic
+              - !Ref SnsTopicArn
+              - !Ref MonitoringAlertsTopic
+
   MonitoringFunction:
     Type: AWS::Serverless::Function
-    DependsOn: MonitoringLogGroup
     Properties:
       FunctionName: !Sub "${AWS::StackName}-monitoring"
       Description: Executes exactly one Fog Mode journey monitoring cycle per invocation.
@@ -220,7 +322,16 @@ Resources:
           MONITORING_CYCLE_TIMEOUT_MS: !Ref MonitoringCycleTimeoutMs
           MONITORING_DEDUPE_WINDOW_MS: !Ref MonitoringDedupeWindowMs
           MONITORING_LOCK_TTL_MS: !Ref MonitoringLockTtlMs
-          NOTIFICATION_PROVIDER: local
+          NOTIFICATION_PROVIDER: !Ref NotificationProvider
+          SNS_TOPIC_ARN: !If
+            - UseSnsNotifications
+            - !If
+              - UseExistingSnsTopic
+              - !Ref SnsTopicArn
+              - !Ref MonitoringAlertsTopic
+            - !Ref AWS::NoValue
+          NOTIFICATION_MAX_RETRIES: !Ref NotificationMaxRetries
+          NOTIFICATION_RETRY_DELAY_MS: !Ref NotificationRetryDelayMs
       Tags:
         Project: fog-mode
         Component: monitoring-lambda
@@ -273,3 +384,11 @@ Outputs:
   MonitoringLogGroupName:
     Description: CloudWatch Logs group for the monitoring Lambda function.
     Value: !Ref MonitoringLogGroup
+
+  AlertsTopicArn:
+    Condition: UseSnsNotifications
+    Description: ARN of the Amazon SNS topic used for Fog Mode alert publishing.
+    Value: !If
+      - UseExistingSnsTopic
+      - !Ref SnsTopicArn
+      - !Ref MonitoringAlertsTopic

@@ -13,7 +13,9 @@ import {
   createFileNotificationRepository,
 } from "../src/repositories/notification.repository.js";
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { PublishCommand, SNSClient } from "@aws-sdk/client-sns";
 import { createLocalNotificationAdapter } from "../src/notifications/localNotification.adapter.js";
+import { createSnsClient } from "../src/notifications/snsClient.js";
 import { createSnsNotificationAdapter } from "../src/notifications/snsNotification.adapter.js";
 import {
   classifyNotificationType,
@@ -270,10 +272,15 @@ test("notificationService executes bounded retries on failure and transitions FA
   });
 });
 
-test("AWS SNS adapter sends PublishCommand with sanitized payload and DynamoDB repo deduplicates", async () => {
+test("AWS SNS adapter sends real PublishCommand with sanitized payload and DynamoDB repo deduplicates", async () => {
+  const realClient = createSnsClient({ config: { awsRegion: "ap-southeast-2" } });
+  assert.ok(realClient instanceof SNSClient);
+  assert.equal(await realClient.config.region(), "ap-southeast-2");
+
+  const topicArn = "arn:aws:sns:ap-southeast-2:123456789012:fog-mode-alerts";
   const sentSnsCommands = [];
   const snsAdapter = createSnsNotificationAdapter({
-    topicArn: "arn:aws:sns:ap-south-1:123456789012:fog-mode-alerts",
+    topicArn,
     snsClient: {
       async send(command) {
         sentSnsCommands.push(command);
@@ -286,7 +293,7 @@ test("AWS SNS adapter sends PublishCommand with sanitized payload and DynamoDB r
     id: "66666666-6666-4666-8666-666666666666",
     eventId: "77777777-7777-4777-8777-777777777777",
     type: "CONNECTION_MISSED",
-    title: "Connection missed",
+    title: "Connection missed\r\n" + "X".repeat(120),
     message: "Connection missed",
     journeyId: "11111111-1111-4111-8111-111111111111",
     firstTrainNumber: "69188",
@@ -295,12 +302,57 @@ test("AWS SNS adapter sends PublishCommand with sanitized payload and DynamoDB r
     riskLevel: "MISSED",
     reasons: ["Inbound train delayed"],
     eventTimestamp: "2026-12-17T12:00:00.000Z",
+    phoneNumber: "+61400000000",
+    email: "user@example.com",
   });
 
   assert.equal(receipt.provider, "sns");
   assert.equal(receipt.messageId, "sns-msg-123");
+  assert.ok(receipt.deliveredAt);
   assert.equal(sentSnsCommands.length, 1);
-  assert.equal(sentSnsCommands[0].type, "PublishCommand");
+  assert.ok(sentSnsCommands[0] instanceof PublishCommand);
+  assert.equal(sentSnsCommands[0].input.TopicArn, topicArn);
+  assert.ok(sentSnsCommands[0].input.Subject.length <= 100);
+  assert.equal(/[\r\n]/.test(sentSnsCommands[0].input.Subject), false);
+  const parsedMessage = JSON.parse(sentSnsCommands[0].input.Message);
+  assert.equal(parsedMessage.notificationId, "66666666-6666-4666-8666-666666666666");
+  assert.equal(parsedMessage.riskLevel, "MISSED");
+  assert.equal("phoneNumber" in parsedMessage, false);
+  assert.equal("email" in parsedMessage, false);
+  assert.deepEqual(sentSnsCommands[0].input.MessageAttributes, {
+    notificationType: { DataType: "String", StringValue: "CONNECTION_MISSED" },
+    riskLevel: { DataType: "String", StringValue: "MISSED" },
+  });
+
+  // AWS SDK v3 error names are normalized to err.code for safe failure reporting
+  const failingSnsAdapter = createSnsNotificationAdapter({
+    topicArn,
+    snsClient: {
+      async send() {
+        const err = new Error("Rate exceeded");
+        err.name = "ThrottlingException";
+        throw err;
+      },
+    },
+  });
+  await assert.rejects(
+    () =>
+      failingSnsAdapter.send({
+        id: "88888888-8888-4888-8888-888888888888",
+        eventId: "99999999-9999-4999-8999-999999999999",
+        type: "CONNECTION_AT_RISK",
+        title: "Connection at risk",
+        message: "At risk",
+        journeyId: "11111111-1111-4111-8111-111111111111",
+        firstTrainNumber: "69188",
+        connectingTrainNumber: "12951",
+        interchangeStationCode: "RTM",
+        riskLevel: "AT_RISK",
+        reasons: [],
+        eventTimestamp: "2026-12-17T12:00:00.000Z",
+      }),
+    (err) => err.code === "ThrottlingException"
+  );
 
   // Unconfigured SNS fails safely
   const unconfiguredSns = createSnsNotificationAdapter({});

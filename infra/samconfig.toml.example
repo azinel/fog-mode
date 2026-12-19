@@ -12,5 +12,7 @@ capabilities = "CAPABILITY_IAM CAPABILITY_AUTO_EXPAND"
 confirm_changeset = true
 resolve_s3 = true
 # Reuses existing ap-southeast-2 resources (no new table or secret created).
+# Leave SnsTopicArn empty to create a new SNS topic in ap-southeast-2, or pass an existing ARN.
+# Pass EcsTaskRoleName=FogModeDynamoDBTaskRole to grant least-privilege sns:Publish to ECS as well.
 # Keep ScheduleState=DISABLED until the updated ECS API (with the DynamoDB lock) is deployed.
-parameter_overrides = "Environment=production DynamoDBTableName=fog-mode-data RailcoreSecretId=fog-mode/railcore ScheduleExpression=\"rate(5 minutes)\" ScheduleState=DISABLED"
+parameter_overrides = "Environment=production DynamoDBTableName=fog-mode-data RailcoreSecretId=fog-mode/railcore NotificationProvider=sns EcsTaskRoleName=FogModeDynamoDBTaskRole ScheduleExpression=\"rate(5 minutes)\" ScheduleState=DISABLED"

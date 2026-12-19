@@ -83,7 +83,39 @@ test("loadConfig requires SNS_TOPIC_ARN when NOTIFICATION_PROVIDER is sns", () =
         { NODE_ENV: "test", NOTIFICATION_PROVIDER: "sns" },
         { loadDotenv: false }
       ),
+    (err) =>
+      err instanceof ConfigError &&
+      /SNS_TOPIC_ARN/.test(err.message) &&
+      /AWS_REGION/.test(err.message)
+  );
+
+  assert.throws(
+    () =>
+      loadConfig(
+        {
+          NODE_ENV: "test",
+          NOTIFICATION_PROVIDER: "sns",
+          AWS_REGION: "ap-southeast-2",
+          SNS_TOPIC_ARN: "not-an-arn",
+        },
+        { loadDotenv: false }
+      ),
     (err) => err instanceof ConfigError && /SNS_TOPIC_ARN/.test(err.message)
+  );
+
+  const validSns = loadConfig(
+    {
+      NODE_ENV: "test",
+      NOTIFICATION_PROVIDER: "sns",
+      AWS_REGION: "ap-southeast-2",
+      SNS_TOPIC_ARN: "arn:aws:sns:ap-southeast-2:123456789012:fog-mode-alerts",
+    },
+    { loadDotenv: false }
+  );
+  assert.equal(validSns.notificationProvider, "sns");
+  assert.equal(
+    validSns.snsTopicArn,
+    "arn:aws:sns:ap-southeast-2:123456789012:fog-mode-alerts"
   );
 });
 

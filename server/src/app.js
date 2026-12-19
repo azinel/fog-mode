@@ -14,6 +14,7 @@ import { createMonitoringLockRepository } from "./repositories/monitoringLock.re
 import { createNotificationRepository } from "./repositories/notification.repository.js";
 import { createDynamoDocClient } from "./repositories/dynamoClient.js";
 import { createNotificationAdapter } from "./notifications/notification.adapter.js";
+import { createSnsClient } from "./notifications/snsClient.js";
 import { createJourneyService } from "./services/journey.service.js";
 import { createNotificationService } from "./services/notification.service.js";
 import { createMonitoringService } from "./services/monitoring.service.js";
@@ -93,12 +94,17 @@ export function createApp({ config, logger, services = {} }) {
       logger: appLogger,
       docClient: dynamoDocClient,
     });
+  const snsClient =
+    services.snsClient ||
+    (config.notificationProvider === "sns" && !services.notificationAdapter
+      ? createSnsClient({ config })
+      : undefined);
   const notificationAdapter =
     services.notificationAdapter ||
     createNotificationAdapter({
       config,
       logger: appLogger,
-      snsClient: services.snsClient,
+      snsClient,
     });
   const notificationService =
     services.notificationService ||

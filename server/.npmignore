@@ -1,0 +1,15 @@
+.env
+.env.*
+data/
+tests/
+coverage/
+*.log
+.aws-sam/
+node_modules/
+/live.js
+/risk-test.js
+/test.js
+/test-station.js
+/Dockerfile
+/.dockerignore
+/.samignore

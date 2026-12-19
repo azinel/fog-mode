@@ -3,9 +3,13 @@ import { createDynamoDocClient } from "../repositories/dynamoClient.js";
 import { createJourneyRepository } from "../repositories/journey.repository.js";
 import { createMonitoringEventRepository } from "../repositories/monitoringEvent.repository.js";
 import { createMonitoringLockRepository } from "../repositories/monitoringLock.repository.js";
+import { createNotificationRepository } from "../repositories/notification.repository.js";
+import { createNotificationAdapter } from "../notifications/notification.adapter.js";
+import { createSnsClient } from "../notifications/snsClient.js";
 import * as connectionRiskService from "../services/connectionRisk.service.js";
 import { createJourneyService } from "../services/journey.service.js";
 import { createMonitoringService } from "../services/monitoring.service.js";
+import { createNotificationService } from "../services/notification.service.js";
 import { createRailcoreService } from "../services/railcore.service.js";
 import { createLogger } from "../utils/logger.js";
 
@@ -29,19 +33,21 @@ function resolveForceFlag(event) {
 
 /**
  * Builds the monitoring runtime reusing Fog Mode's existing DynamoDB repositories,
- * RailCore service, risk engine, and monitoring service.
+ * RailCore service, risk engine, monitoring service, and SNS notification service.
  *
- * Notification delivery is intentionally left unset (null) by default in Phase 1
- * because the local file adapter cannot write to Lambda's read-only code directory
- * and SNS/SQS event fan-out is handled in a subsequent phase.
+ * When NOTIFICATION_PROVIDER is "local" and no notification override is injected,
+ * notification delivery stays disabled (null) because the local file adapter cannot
+ * write to Lambda's read-only code directory.
  */
 export function createMonitoringRuntime({
   env = process.env,
   config,
   logger,
   docClient,
+  snsClient,
+  notificationAdapter,
   fetchImpl,
-  notificationService = null,
+  notificationService,
   nowFn,
   requireDynamoDb = true,
 } = {}) {
@@ -98,13 +104,53 @@ export function createMonitoringRuntime({
     connectionRiskService,
   });
 
+  const shouldWireNotifications =
+    notificationService === undefined &&
+    (runtimeConfig.notificationProvider === "sns" || Boolean(notificationAdapter));
+
+  let runtimeNotificationRepository = null;
+  let runtimeSnsClient = snsClient;
+  let runtimeNotificationAdapter = notificationAdapter || null;
+  let runtimeNotificationService = notificationService ?? null;
+
+  if (shouldWireNotifications) {
+    runtimeNotificationRepository = createNotificationRepository({
+      config: runtimeConfig,
+      logger: runtimeLogger,
+      docClient: runtimeDocClient,
+    });
+
+    if (!runtimeNotificationAdapter) {
+      runtimeSnsClient =
+        snsClient ||
+        (runtimeConfig.notificationProvider === "sns"
+          ? createSnsClient({ config: runtimeConfig })
+          : undefined);
+      runtimeNotificationAdapter = createNotificationAdapter({
+        config: runtimeConfig,
+        logger: runtimeLogger,
+        snsClient: runtimeSnsClient,
+      });
+    }
+
+    runtimeNotificationService = createNotificationService({
+      notificationRepository: runtimeNotificationRepository,
+      monitoringEventRepository,
+      journeyRepository,
+      deliveryAdapter: runtimeNotificationAdapter,
+      logger: runtimeLogger,
+      maxRetries: runtimeConfig.notificationMaxRetries,
+      retryDelayMs: runtimeConfig.notificationRetryDelayMs,
+    });
+  }
+
   const monitoringService = createMonitoringService({
     journeyRepository,
     monitoringEventRepository,
     monitoringLockRepository,
     journeyService,
     railcoreService,
-    notificationService,
+    notificationService: runtimeNotificationService,
     logger: runtimeLogger,
     cycleTimeoutMs: runtimeConfig.monitoringCycleTimeoutMs,
     dedupeWindowMs: runtimeConfig.monitoringDedupeWindowMs,
@@ -115,9 +161,13 @@ export function createMonitoringRuntime({
     config: runtimeConfig,
     logger: runtimeLogger,
     docClient: runtimeDocClient,
+    snsClient: runtimeSnsClient,
     journeyRepository,
     monitoringEventRepository,
     monitoringLockRepository,
+    notificationRepository: runtimeNotificationRepository,
+    notificationAdapter: runtimeNotificationAdapter,
+    notificationService: runtimeNotificationService,
     railcoreService,
     journeyService,
     monitoringService,

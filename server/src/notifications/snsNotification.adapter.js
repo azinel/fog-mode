@@ -1,5 +1,12 @@
+import { PublishCommand } from "@aws-sdk/client-sns";
+
+function sanitizeSubject(title) {
+  const raw = `Fog Mode Alert: ${title || "Connection status changed"}`;
+  return raw.replace(/[\r\n]+/g, " ").trim().slice(0, 100);
+}
+
 /**
- * AWS SNS notification delivery adapter interface.
+ * AWS SNS notification delivery adapter backed by AWS SDK v3 PublishCommand.
  * Does not require AWS credentials for local development unless actively invoked.
  */
 export function createSnsNotificationAdapter({ snsClient, topicArn, logger } = {}) {
@@ -34,24 +41,36 @@ export function createSnsNotificationAdapter({ snsClient, topicArn, logger } = {
         eventTimestamp: notification.eventTimestamp,
       };
 
-      const response = await snsClient.send({
-        type: "PublishCommand",
-        input: {
-          TopicArn: topicArn,
-          Subject: `Fog Mode Alert: ${notification.title}`,
-          Message: JSON.stringify(payload),
-          MessageAttributes: {
-            notificationType: {
-              DataType: "String",
-              StringValue: notification.type,
-            },
-            riskLevel: {
-              DataType: "String",
-              StringValue: notification.riskLevel,
-            },
+      const command = new PublishCommand({
+        TopicArn: topicArn,
+        Subject: sanitizeSubject(notification.title),
+        Message: JSON.stringify(payload),
+        MessageAttributes: {
+          notificationType: {
+            DataType: "String",
+            StringValue: String(notification.type),
+          },
+          riskLevel: {
+            DataType: "String",
+            StringValue: String(notification.riskLevel),
           },
         },
       });
+
+      let response;
+      try {
+        response = await snsClient.send(command);
+      } catch (err) {
+        // Normalize AWS SDK v3 error names (e.g. ThrottlingException) into err.code
+        // so notificationService records a safe, structured failure reason.
+        if (err && !err.code) {
+          err.code =
+            typeof err.name === "string" && err.name !== "Error"
+              ? err.name
+              : "SNS_PUBLISH_FAILED";
+        }
+        throw err;
+      }
 
       const deliveredAt = new Date().toISOString();
       const messageId = response?.MessageId || `sns-${notification.id}`;

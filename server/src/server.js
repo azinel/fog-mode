@@ -2,6 +2,7 @@ import { loadConfig } from "./config/env.js";
 import { createLogger } from "./utils/logger.js";
 import { createApp } from "./app.js";
 import { createDynamoDocClient } from "./repositories/dynamoClient.js";
+import { createSnsClient } from "./notifications/snsClient.js";
 
 function startServer() {
   let config;
@@ -25,11 +26,17 @@ function startServer() {
       ? createDynamoDocClient({ config })
       : undefined;
 
+  const snsClient =
+    config.notificationProvider === "sns"
+      ? createSnsClient({ config })
+      : undefined;
+
   const app = createApp({
     config,
     logger,
     services: {
       dynamoDocClient,
+      snsClient,
     },
   });
 
@@ -40,6 +47,7 @@ function startServer() {
       environment: config.nodeEnv,
       monitoringEnabled: config.monitoringEnabled,
       monitoringSchedulerMode: config.monitoringSchedulerMode,
+      notificationProvider: config.notificationProvider,
     });
 
     if (config.monitoringEnabled && config.monitoringSchedulerMode === "local") {

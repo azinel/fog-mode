@@ -8,6 +8,7 @@ import {
   ScanCommand,
   TransactWriteCommand,
 } from "@aws-sdk/lib-dynamodb";
+import { PublishCommand } from "@aws-sdk/client-sns";
 import { createApp } from "../src/app.js";
 import { ConfigError, loadConfig } from "../src/config/env.js";
 import {
@@ -595,4 +596,171 @@ test("Lambda runtime rejects non-dynamodb driver and recovers after failed initi
   assert.equal(recovered.status, "COMPLETED");
   assert.equal(recovered.totalActive, 0);
   assert.equal(recovered.checkedCount, 0);
+});
+
+test("Lambda and ECS publish SNS notifications with retries, receipts, and duplicate suppression", async () => {
+  const topicArn = "arn:aws:sns:ap-southeast-2:123456789012:fog-mode-alerts";
+  const secretKey = "super-secret-railcore-key";
+  const docClient = createMockDynamoDocClient();
+  const { logger, lines } = makeCapturingLogger();
+
+  const env = makeLambdaEnv({
+    RAILCORE_KEY: secretKey,
+    NOTIFICATION_PROVIDER: "sns",
+    SNS_TOPIC_ARN: topicArn,
+    NOTIFICATION_MAX_RETRIES: "2",
+    NOTIFICATION_RETRY_DELAY_MS: "0",
+  });
+  const config = loadConfig(env, { loadDotenv: false });
+
+  const journeyRepo = createJourneyRepository({ config, docClient, logger });
+  const journey = await journeyRepo.create({
+    id: "44444444-4444-4444-8444-444444444444",
+    firstTrainNumber: "69188",
+    connectingTrainNumber: "12951",
+    interchangeStationCode: "RTM",
+    minimumTransferMinutes: 15,
+    journeyDate: "2026-12-20",
+    monitoringStatus: "ACTIVE",
+    latestRisk: "SAFE",
+    latestRiskAssessment: null,
+    lastCheckedAt: null,
+    lastCheckStatus: null,
+    lastCheckError: null,
+    lastTransitionAt: null,
+    createdAt: "2026-12-20T00:00:00.000Z",
+    updatedAt: "2026-12-20T00:00:00.000Z",
+  });
+
+  // Fail first SNS attempt (transient), succeed on retry
+  let snsCalls = 0;
+  let forcePermanentFailure = false;
+  const publishedCommands = [];
+  const snsClient = {
+    async send(command) {
+      snsCalls += 1;
+      assert.ok(command instanceof PublishCommand);
+      assert.equal(command.input.TopicArn, topicArn);
+      publishedCommands.push(command);
+      if (forcePermanentFailure || snsCalls === 1) {
+        const err = new Error(`Transient SNS outage ${secretKey}`);
+        err.name = "ThrottlingException";
+        throw err;
+      }
+      return { MessageId: `sns-msg-${snsCalls}` };
+    },
+  };
+
+  let inboundDelay = 22;
+  let inboundArrival = "2026-12-20T18:22:00+05:30";
+  const fetchImpl = async (url) => {
+    if (url.includes("/69188/")) {
+      return new Response(
+        JSON.stringify(
+          makeRailcorePayload({
+            trainNumber: "69188",
+            actualArrival: inboundArrival,
+            arrivalDelay: inboundDelay,
+          })
+        ),
+        { status: 200 }
+      );
+    }
+    return new Response(
+      JSON.stringify(makeRailcorePayload({ trainNumber: "12951" })),
+      { status: 200 }
+    );
+  };
+
+  const lambdaHandler = createMonitoringLambdaHandler({
+    env,
+    logger,
+    docClient,
+    snsClient,
+    fetchImpl,
+  });
+
+  // Transition SAFE -> AT_RISK: attempt 1 fails with ThrottlingException, attempt 2 succeeds
+  const cycle1 = await lambdaHandler(
+    { source: "aws.events", id: "eb-sns-1" },
+    { awsRequestId: "req-sns-1" }
+  );
+  assert.equal(cycle1.status, "COMPLETED");
+  assert.equal(cycle1.transitionCount, 1);
+  assert.equal(snsCalls, 2);
+
+  // Verify persisted notification receipt in DynamoDB via ECS app API
+  const app = createApp({
+    config,
+    logger,
+    services: { dynamoDocClient: docClient, snsClient, fetchImpl },
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    const listRes = await fetch(
+      `${baseUrl}/api/v1/notifications?journeyId=${journey.id}`
+    );
+    const listBody = await listRes.json();
+    assert.equal(listRes.status, 200);
+    assert.equal(listBody.data.length, 1);
+    const notif = listBody.data[0];
+    assert.equal(notif.status, "SENT");
+    assert.equal(notif.attemptCount, 2);
+    assert.equal(notif.deliveryReceipt.provider, "sns");
+    assert.equal(notif.deliveryReceipt.messageId, "sns-msg-2");
+
+    // Repeated Lambda invocation with same risk state -> no duplicate SNS publish
+    await lambdaHandler(
+      { source: "aws.events", id: "eb-sns-2" },
+      { awsRequestId: "req-sns-2" }
+    );
+    assert.equal(snsCalls, 2);
+
+    // Exhausted retries mark notification FAILED safely via ECS manual run
+    forcePermanentFailure = true;
+    inboundDelay = 40;
+    inboundArrival = "2026-12-20T18:40:00+05:30";
+    const manualRun = await fetch(`${baseUrl}/api/v1/monitoring/run`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    assert.equal(manualRun.status, 200);
+    assert.equal(snsCalls, 5); // 2 prior + (1 initial + 2 retries)
+
+    const failedRes = await fetch(
+      `${baseUrl}/api/v1/notifications?journeyId=${journey.id}&status=FAILED`
+    );
+    const failedBody = await failedRes.json();
+    assert.equal(failedBody.data.length, 1);
+    assert.equal(failedBody.data[0].attemptCount, 3);
+    assert.equal(failedBody.data[0].lastError, "Delivery failed (ThrottlingException)");
+
+    // Replaying the same transition event directly through Lambda's notificationService is suppressed
+    const runtime = createMonitoringRuntime({
+      env,
+      logger,
+      docClient,
+      snsClient,
+      fetchImpl,
+    });
+    const replay = await runtime.notificationService.notifyForTransitionEvent(
+      cycle1.transitions[0],
+      journey
+    );
+    assert.equal(replay.duplicate, true);
+    assert.equal(snsCalls, 5);
+
+    // Secrets never leak into logs or notification records
+    assert.equal(lines.some((l) => l.includes(secretKey)), false);
+    assert.equal(JSON.stringify(failedBody).includes(secretKey), false);
+  } finally {
+    await new Promise((resolve, reject) =>
+      server.close((err) => (err ? reject(err) : resolve()))
+    );
+  }
 });
