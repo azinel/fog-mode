@@ -224,6 +224,14 @@ function createFakeDynamoDocClient({ pageSize = 100, onBeforeCommand } = {}) {
 
 test("createDynamoDocClient and createApp wire AWS SDK v3 DynamoDBDocumentClient in production mode", async () => {
   const receivedTargets = [];
+  // The AWS SDK credential provider reads process.env directly. loadConfig's
+  // injected envSource is intentionally isolated and does not populate it.
+  const previousAwsCredentials = {
+    accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+  };
+  process.env.AWS_ACCESS_KEY_ID = "testAccessKey";
+  process.env.AWS_SECRET_ACCESS_KEY = "testSecretKey";
   const server = http.createServer((req, res) => {
     receivedTargets.push(req.headers["x-amz-target"]);
     let body = "";
@@ -248,8 +256,6 @@ test("createDynamoDocClient and createApp wire AWS SDK v3 DynamoDBDocumentClient
         DYNAMODB_TABLE_NAME: "fog-mode-prod",
         AWS_REGION: "ap-south-1",
         DYNAMODB_ENDPOINT: endpoint,
-        AWS_ACCESS_KEY_ID: "testAccessKey",
-        AWS_SECRET_ACCESS_KEY: "testSecretKey",
       },
       { loadDotenv: false }
     );
@@ -289,6 +295,17 @@ test("createDynamoDocClient and createApp wire AWS SDK v3 DynamoDBDocumentClient
       );
     }
   } finally {
+    if (previousAwsCredentials.accessKeyId === undefined) {
+      delete process.env.AWS_ACCESS_KEY_ID;
+    } else {
+      process.env.AWS_ACCESS_KEY_ID = previousAwsCredentials.accessKeyId;
+    }
+    if (previousAwsCredentials.secretAccessKey === undefined) {
+      delete process.env.AWS_SECRET_ACCESS_KEY;
+    } else {
+      process.env.AWS_SECRET_ACCESS_KEY = previousAwsCredentials.secretAccessKey;
+    }
+
     await new Promise((resolve, reject) =>
       server.close((err) => (err ? reject(err) : resolve()))
     );
