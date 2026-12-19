@@ -10,6 +10,7 @@ import { createRailcoreService } from "./services/railcore.service.js";
 import * as connectionRiskService from "./services/connectionRisk.service.js";
 import { createJourneyRepository } from "./repositories/journey.repository.js";
 import { createMonitoringEventRepository } from "./repositories/monitoringEvent.repository.js";
+import { createMonitoringLockRepository } from "./repositories/monitoringLock.repository.js";
 import { createNotificationRepository } from "./repositories/notification.repository.js";
 import { createDynamoDocClient } from "./repositories/dynamoClient.js";
 import { createNotificationAdapter } from "./notifications/notification.adapter.js";
@@ -77,6 +78,14 @@ export function createApp({ config, logger, services = {} }) {
       logger: appLogger,
       docClient: dynamoDocClient,
     });
+  const monitoringLockRepository =
+    services.monitoringLockRepository !== undefined
+      ? services.monitoringLockRepository
+      : createMonitoringLockRepository({
+          config,
+          logger: appLogger,
+          docClient: dynamoDocClient,
+        });
   const notificationRepository =
     services.notificationRepository ||
     createNotificationRepository({
@@ -107,12 +116,14 @@ export function createApp({ config, logger, services = {} }) {
     createMonitoringService({
       journeyRepository,
       monitoringEventRepository,
+      monitoringLockRepository,
       journeyService,
       railcoreService,
       notificationService,
       logger: appLogger,
       cycleTimeoutMs: config.monitoringCycleTimeoutMs,
       dedupeWindowMs: config.monitoringDedupeWindowMs,
+      lockTtlMs: config.monitoringLockTtlMs,
     });
   const monitoringScheduler =
     services.monitoringScheduler ||

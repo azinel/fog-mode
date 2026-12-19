@@ -39,10 +39,19 @@ function startServer() {
       port: config.port,
       environment: config.nodeEnv,
       monitoringEnabled: config.monitoringEnabled,
+      monitoringSchedulerMode: config.monitoringSchedulerMode,
     });
 
-    if (config.monitoringEnabled) {
+    if (config.monitoringEnabled && config.monitoringSchedulerMode === "local") {
       app.locals.monitoringScheduler?.start();
+    } else if (
+      config.monitoringEnabled &&
+      config.monitoringSchedulerMode === "external"
+    ) {
+      logger.info(
+        "In-process monitoring scheduler skipped; external scheduler mode is active",
+        { monitoringSchedulerMode: config.monitoringSchedulerMode }
+      );
     }
   });
 

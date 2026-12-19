@@ -3,3 +3,6 @@ node_modules/
 data/
 dist/
 client/.env.production
+.aws-sam/
+samconfig.toml
+samconfig.yaml

@@ -1,6 +1,8 @@
 FROM node:22-alpine
 
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    MONITORING_ENABLED=false \
+    MONITORING_SCHEDULER_MODE=external
 
 WORKDIR /app
 

@@ -140,6 +140,41 @@ test("loadConfig defaults CORS_ORIGIN to false in production when omitted", () =
   );
 
   assert.equal(config.corsOrigin, false);
+  assert.equal(config.monitoringSchedulerMode, "external");
+});
+
+test("loadConfig defaults MONITORING_SCHEDULER_MODE to local outside production and validates overrides", () => {
+  const devConfig = loadConfig(
+    { NODE_ENV: "development", RAILCORE_KEY: "dummy-dev-key" },
+    { loadDotenv: false }
+  );
+  assert.equal(devConfig.monitoringSchedulerMode, "local");
+  assert.equal(devConfig.monitoringLockTtlMs, 60000);
+
+  const overrideConfig = loadConfig(
+    {
+      NODE_ENV: "production",
+      RAILCORE_KEY: "dummy-prod-key",
+      MONITORING_SCHEDULER_MODE: "local",
+      MONITORING_CYCLE_TIMEOUT_MS: "90000",
+    },
+    { loadDotenv: false }
+  );
+  assert.equal(overrideConfig.monitoringSchedulerMode, "local");
+  assert.equal(overrideConfig.monitoringLockTtlMs, 105000);
+
+  assert.throws(
+    () =>
+      loadConfig(
+        {
+          NODE_ENV: "test",
+          MONITORING_SCHEDULER_MODE: "cron",
+        },
+        { loadDotenv: false }
+      ),
+    (err) =>
+      err instanceof ConfigError && /MONITORING_SCHEDULER_MODE/.test(err.message)
+  );
 });
 
 test("loadConfig rejects invalid values", () => {

@@ -4,6 +4,7 @@ const VALID_NODE_ENVS = new Set(["development", "test", "production"]);
 const VALID_LOG_LEVELS = new Set(["error", "warn", "info", "debug", "silent"]);
 const VALID_STORAGE_DRIVERS = new Set(["file", "dynamodb"]);
 const VALID_NOTIFICATION_PROVIDERS = new Set(["local", "sns"]);
+const VALID_MONITORING_SCHEDULER_MODES = new Set(["local", "external"]);
 const BODY_LIMIT_REGEX = /^\d+(b|kb|mb)$/i;
 const AWS_REGION_REGEX = /^[a-z]{2}(?:-[a-z0-9]+)+-\d+$/;
 const DYNAMODB_TABLE_NAME_REGEX = /^[a-zA-Z0-9_.-]{3,255}$/;
@@ -213,6 +214,20 @@ export function loadConfig(envSource = process.env, options = {}) {
   }
   const monitoringEnabled = monitoringEnabledRaw === "true";
 
+  const monitoringSchedulerMode = (
+    envSource.MONITORING_SCHEDULER_MODE ||
+    (nodeEnv === "production" ? "external" : "local")
+  )
+    .trim()
+    .toLowerCase();
+  if (!VALID_MONITORING_SCHEDULER_MODES.has(monitoringSchedulerMode)) {
+    issues.push(
+      `MONITORING_SCHEDULER_MODE must be one of: ${Array.from(
+        VALID_MONITORING_SCHEDULER_MODES
+      ).join(", ")}`
+    );
+  }
+
   const monitoringIntervalMs = parsePositiveInt(
     envSource.MONITORING_INTERVAL_MS,
     60000,
@@ -236,6 +251,15 @@ export function loadConfig(envSource = process.env, options = {}) {
     0,
     "MONITORING_DEDUPE_WINDOW_MS",
     0,
+    3600000,
+    issues
+  );
+
+  const monitoringLockTtlMs = parsePositiveInt(
+    envSource.MONITORING_LOCK_TTL_MS,
+    Math.max((monitoringCycleTimeoutMs || 30000) + 15000, 60000),
+    "MONITORING_LOCK_TTL_MS",
+    1000,
     3600000,
     issues
   );
@@ -322,9 +346,11 @@ export function loadConfig(envSource = process.env, options = {}) {
     dynamoTableName,
     dynamodbEndpoint,
     monitoringEnabled,
+    monitoringSchedulerMode,
     monitoringIntervalMs,
     monitoringCycleTimeoutMs,
     monitoringDedupeWindowMs,
+    monitoringLockTtlMs,
     monitoringEventsPath,
     notificationProvider,
     notificationsStoragePath,

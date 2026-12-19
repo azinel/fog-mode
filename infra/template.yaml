@@ -1,0 +1,275 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Fog Mode Phase 1 event-driven monitoring infrastructure:
+  EventBridge scheduled rule + Node.js 22 AWS Lambda monitoring runner.
+  Reuses the existing DynamoDB single table without modifying live tables.
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+    AllowedValues:
+      - development
+      - staging
+      - production
+    Description: Deployment environment label used for resource tags.
+
+  DynamoDBTableName:
+    Type: String
+    Default: fog-mode-data
+    AllowedPattern: "^[a-zA-Z0-9_.-]{3,255}$"
+    Description: Existing Fog Mode DynamoDB single-table name (reused; not created).
+
+  RailcoreBaseUrl:
+    Type: String
+    Default: https://ir.railcore.tech/v1
+    Description: Base URL for the RailCore API.
+
+  RailcoreSecretId:
+    Type: String
+    Default: fog-mode/railcore
+    MinLength: 1
+    Description: >
+      Existing AWS Secrets Manager secret name or ARN storing the RailCore API
+      key as plain text (reused; no duplicate secret is created). Resolved via
+      CloudFormation dynamic reference at deploy time; omit any JSON key suffix
+      because fog-mode/railcore matches ECS's plain-text SecretString valueFrom.
+
+  RailcoreTimeoutMs:
+    Type: Number
+    Default: 10000
+    MinValue: 100
+    MaxValue: 60000
+    Description: Per-request timeout for RailCore upstream calls (ms).
+
+  ScheduleExpression:
+    Type: String
+    Default: "rate(5 minutes)"
+    Description: EventBridge schedule expression controlling monitoring frequency.
+
+  ScheduleState:
+    Type: String
+    Default: DISABLED
+    AllowedValues:
+      - ENABLED
+      - DISABLED
+    Description: >
+      Initial state of the EventBridge scheduled rule. Keep DISABLED until the
+      updated ECS backend (sharing the DynamoDB monitoring lock) is rolled out.
+
+  MonitoringCycleTimeoutMs:
+    Type: Number
+    Default: 45000
+    MinValue: 500
+    MaxValue: 300000
+    Description: Maximum duration of a single monitoring cycle inside Lambda (ms).
+
+  MonitoringDedupeWindowMs:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    MaxValue: 3600000
+    Description: Optional per-journey check deduplication window (ms).
+
+  MonitoringLockTtlMs:
+    Type: Number
+    Default: 75000
+    MinValue: 1000
+    MaxValue: 3600000
+    Description: >
+      DynamoDB lease TTL for the distributed monitoring lock (ms). Should exceed
+      LambdaTimeoutSeconds * 1000 so a hard-killed execution releases naturally.
+
+  LogLevel:
+    Type: String
+    Default: info
+    AllowedValues:
+      - error
+      - warn
+      - info
+      - debug
+    Description: Structured JSON log level.
+
+  LogRetentionDays:
+    Type: Number
+    Default: 30
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365]
+    Description: CloudWatch Logs retention period in days.
+
+  LambdaMemorySize:
+    Type: Number
+    Default: 256
+    MinValue: 128
+    MaxValue: 3008
+    Description: Lambda memory allocation in MB.
+
+  LambdaTimeoutSeconds:
+    Type: Number
+    Default: 60
+    MinValue: 10
+    MaxValue: 900
+    Description: Lambda execution timeout in seconds (keep above MonitoringCycleTimeoutMs).
+
+Resources:
+  MonitoringLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-monitoring"
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - Key: Project
+          Value: fog-mode
+        - Key: Component
+          Value: monitoring-lambda
+        - Key: Environment
+          Value: !Ref Environment
+
+  MonitoringFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Least-privilege execution role for Fog Mode monitoring Lambda.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: CloudWatchLogsWrite
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteMonitoringFunctionLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource:
+                  - !GetAtt MonitoringLogGroup.Arn
+                  - !Sub "${MonitoringLogGroup.Arn}:*"
+        - PolicyName: DynamoDBMonitoringAccess
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadActiveJourneys
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:Scan
+                Resource: !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${DynamoDBTableName}"
+              - Sid: WriteJourneyStatusEventsAndLock
+                Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                Resource: !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${DynamoDBTableName}"
+              - Sid: ReleaseMonitoringLockOnly
+                Effect: Allow
+                Action:
+                  - dynamodb:DeleteItem
+                Resource: !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${DynamoDBTableName}"
+                Condition:
+                  ForAllValues:StringEquals:
+                    dynamodb:LeadingKeys:
+                      - "MONITORING_LOCK#CYCLE"
+                  "Null":
+                    dynamodb:LeadingKeys: "false"
+      Tags:
+        - Key: Project
+          Value: fog-mode
+        - Key: Component
+          Value: monitoring-lambda
+        - Key: Environment
+          Value: !Ref Environment
+
+  MonitoringFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: MonitoringLogGroup
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-monitoring"
+      Description: Executes exactly one Fog Mode journey monitoring cycle per invocation.
+      CodeUri: ../server/
+      Handler: src/lambda/monitoring.handler.handler
+      Runtime: nodejs22.x
+      Architectures:
+        - arm64
+      MemorySize: !Ref LambdaMemorySize
+      Timeout: !Ref LambdaTimeoutSeconds
+      # Prevents overlapping concurrent invocations of the monitoring function.
+      ReservedConcurrentExecutions: 1
+      Role: !GetAtt MonitoringFunctionRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref MonitoringLogGroup
+        LogFormat: JSON
+      EventInvokeConfig:
+        MaximumEventAgeInSeconds: 60
+        MaximumRetryAttempts: 0
+      Environment:
+        Variables:
+          # AWS_REGION is automatically injected by the Lambda runtime.
+          NODE_ENV: production
+          LOG_LEVEL: !Ref LogLevel
+          JOURNEY_STORAGE_DRIVER: dynamodb
+          DYNAMODB_TABLE_NAME: !Ref DynamoDBTableName
+          RAILCORE_BASE_URL: !Ref RailcoreBaseUrl
+          RAILCORE_KEY: !Sub "{{resolve:secretsmanager:${RailcoreSecretId}}}"
+          RAILCORE_TIMEOUT_MS: !Ref RailcoreTimeoutMs
+          MONITORING_ENABLED: "false"
+          MONITORING_SCHEDULER_MODE: external
+          MONITORING_CYCLE_TIMEOUT_MS: !Ref MonitoringCycleTimeoutMs
+          MONITORING_DEDUPE_WINDOW_MS: !Ref MonitoringDedupeWindowMs
+          MONITORING_LOCK_TTL_MS: !Ref MonitoringLockTtlMs
+          NOTIFICATION_PROVIDER: local
+      Tags:
+        Project: fog-mode
+        Component: monitoring-lambda
+        Environment: !Ref Environment
+
+  MonitoringScheduleRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub "${AWS::StackName}-monitoring-schedule"
+      Description: Periodically triggers one Fog Mode monitoring cycle via Lambda.
+      ScheduleExpression: !Ref ScheduleExpression
+      State: !Ref ScheduleState
+      Targets:
+        - Id: FogModeMonitoringLambda
+          Arn: !GetAtt MonitoringFunction.Arn
+          RetryPolicy:
+            MaximumEventAgeInSeconds: 60
+            MaximumRetryAttempts: 0
+
+  MonitoringScheduleInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref MonitoringFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt MonitoringScheduleRule.Arn
+      SourceAccount: !Ref AWS::AccountId
+
+Outputs:
+  MonitoringFunctionArn:
+    Description: ARN of the Fog Mode monitoring Lambda function.
+    Value: !GetAtt MonitoringFunction.Arn
+
+  MonitoringFunctionName:
+    Description: Name of the Fog Mode monitoring Lambda function.
+    Value: !Ref MonitoringFunction
+
+  MonitoringFunctionRoleArn:
+    Description: ARN of the least-privilege IAM execution role for the monitoring Lambda.
+    Value: !GetAtt MonitoringFunctionRole.Arn
+
+  MonitoringScheduleRuleArn:
+    Description: ARN of the EventBridge scheduled rule triggering monitoring.
+    Value: !GetAtt MonitoringScheduleRule.Arn
+
+  MonitoringScheduleRuleName:
+    Description: Name of the EventBridge scheduled rule triggering monitoring.
+    Value: !Ref MonitoringScheduleRule
+
+  MonitoringLogGroupName:
+    Description: CloudWatch Logs group for the monitoring Lambda function.
+    Value: !Ref MonitoringLogGroup

@@ -27,6 +27,7 @@ export function createMonitoringController({
       res.status(200).json({
         data: {
           enabled: config.monitoringEnabled,
+          schedulerMode: config.monitoringSchedulerMode,
           intervalMs: config.monitoringIntervalMs,
           cycleTimeoutMs: config.monitoringCycleTimeoutMs,
           dedupeWindowMs: config.monitoringDedupeWindowMs,

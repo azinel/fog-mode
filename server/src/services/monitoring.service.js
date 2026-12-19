@@ -80,12 +80,14 @@ async function runWithTimeout(promise, timeoutMs, timeoutMessage) {
 export function createMonitoringService({
   journeyRepository,
   monitoringEventRepository,
+  monitoringLockRepository = null,
   journeyService,
   railcoreService,
   notificationService = null,
   logger,
   cycleTimeoutMs = 30000,
   dedupeWindowMs = 0,
+  lockTtlMs = Math.max(cycleTimeoutMs + 15000, 60000),
 }) {
   let isCycleRunning = false;
   let lastCycleSummary = null;
@@ -134,6 +136,7 @@ export function createMonitoringService({
       }
 
       isCycleRunning = true;
+      let lockAcquired = false;
       const deadlineMs = startMs + cycleTimeoutMs;
       const cycleRailcoreClient = createCycleRailcoreCache(railcoreService);
 
@@ -144,6 +147,37 @@ export function createMonitoringService({
       let skippedCount = 0;
 
       try {
+        if (monitoringLockRepository) {
+          const lockResult = await runWithTimeout(
+            monitoringLockRepository.acquire({
+              ownerId: cycleId,
+              trigger,
+              ttlMs: lockTtlMs,
+            }),
+            Math.min(cycleTimeoutMs, 10000),
+            "Timed out acquiring monitoring cycle lock"
+          );
+
+          if (!lockResult?.acquired) {
+            logger?.warn(
+              "Monitoring cycle skipped because distributed lock is held by another execution",
+              {
+                cycleId,
+                trigger,
+              }
+            );
+            return {
+              cycleId,
+              status: "SKIPPED",
+              reason: "MONITORING_CYCLE_IN_PROGRESS",
+              trigger,
+              startedAt,
+            };
+          }
+
+          lockAcquired = true;
+        }
+
         logger?.info("Monitoring cycle started", {
           cycleId,
           trigger,
@@ -347,6 +381,17 @@ export function createMonitoringService({
 
         return summary;
       } finally {
+        if (lockAcquired && monitoringLockRepository) {
+          await monitoringLockRepository
+            .release({ ownerId: cycleId })
+            .catch((releaseErr) => {
+              logger?.error("Failed to release distributed monitoring lock", {
+                cycleId,
+                trigger,
+                err: releaseErr,
+              });
+            });
+        }
         isCycleRunning = false;
       }
     },

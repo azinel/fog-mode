@@ -1,0 +1,16 @@
+version = 0.1
+
+[default.build.parameters]
+template_file = "template.yaml"
+cached = true
+parallel = true
+
+[default.deploy.parameters]
+stack_name = "fog-mode-monitoring-prod"
+region = "ap-southeast-2"
+capabilities = "CAPABILITY_IAM CAPABILITY_AUTO_EXPAND"
+confirm_changeset = true
+resolve_s3 = true
+# Reuses existing ap-southeast-2 resources (no new table or secret created).
+# Keep ScheduleState=DISABLED until the updated ECS API (with the DynamoDB lock) is deployed.
+parameter_overrides = "Environment=production DynamoDBTableName=fog-mode-data RailcoreSecretId=fog-mode/railcore ScheduleExpression=\"rate(5 minutes)\" ScheduleState=DISABLED"
