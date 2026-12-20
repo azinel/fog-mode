@@ -300,7 +300,7 @@ export function App({ client = apiClient }) {
           {loading ? (
             <div className="db-panel">
               <div className="db-panel-body db-stack-sm">
-                <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: 13 }}>
+                <p style={{ margin: 0, color: "var(--db-text-secondary)", fontSize: 13 }}>
                   Loading connection intelligence from Fog Mode API...
                 </p>
                 <div className="db-skeleton-row" />

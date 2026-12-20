@@ -9,7 +9,7 @@ function getMonitoringModeLabel(monitoringStatus, monitoringError) {
     return { label: "Cycle Running", tone: "ice" };
   }
   if (monitoringStatus.schedulerMode === "external") {
-    return { label: "Scheduled (EventBridge)", tone: "ice" };
+    return { label: "Scheduled (EventBridge)", tone: "neutral" };
   }
   if (monitoringStatus.schedulerRunning) {
     return { label: "Local Scheduler Active", tone: "safe" };

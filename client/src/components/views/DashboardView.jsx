@@ -76,7 +76,7 @@ function getMonitorSummary(monitoringStatus, healthStatus, apiErrors) {
   if (monitoringStatus?.schedulerMode === "external") {
     return {
       value: "EventBridge",
-      toneClass: "is-ice",
+      toneClass: "",
       sub: monitoringStatus?.lastCycleSummary?.finishedAt
         ? `Last cycle ${formatRelativeTime(monitoringStatus.lastCycleSummary.finishedAt)}`
         : "External scheduler configured",
@@ -85,7 +85,7 @@ function getMonitorSummary(monitoringStatus, healthStatus, apiErrors) {
   if (monitoringStatus?.schedulerRunning) {
     return {
       value: "Scheduler Active",
-      toneClass: "is-ice",
+      toneClass: "",
       sub: monitoringStatus?.lastCycleSummary?.finishedAt
         ? `Last cycle ${formatRelativeTime(monitoringStatus.lastCycleSummary.finishedAt)}`
         : "Periodic monitoring enabled",
@@ -329,11 +329,24 @@ export function DashboardView({
               </div>
             )}
           </div>
+          {!journeysUnavailable && activeJourneys.length > 0 && (
+            <div className="db-panel-footer">
+              <span>
+                Showing <strong>{activeJourneys.length}</strong> active connection
+                {activeJourneys.length === 1 ? "" : "s"} · Sorted by risk severity
+              </span>
+              {journeys.length > activeJourneys.length && (
+                <span>
+                  {journeys.length - activeJourneys.length} paused or archived
+                </span>
+              )}
+            </div>
+          )}
         </section>
 
         {/* Secondary Rail: Recent Notifications + Latest Monitoring Cycle */}
-        <div className="db-stack">
-          <section className="db-panel" aria-label="Recent notifications">
+        <div className="db-rail">
+          <section className="db-panel db-panel-grow" aria-label="Recent notifications">
             <div className="db-panel-header">
               <div className="db-panel-title-wrap">
                 <h2 className="db-panel-title">Recent Notifications</h2>
@@ -389,15 +402,13 @@ export function DashboardView({
                           </span>
                         </div>
                         <div className="db-alert-route">
-                          <span className="mono">
-                            {item.firstTrainNumber} → {item.connectingTrainNumber}
-                          </span>{" "}
-                          <span style={{ color: "var(--text-muted)" }}>at</span>{" "}
+                          <span className="mono">{item.firstTrainNumber} → {item.connectingTrainNumber}</span>{" "}
+                          <span style={{ color: "var(--db-text-muted)" }}>at</span>{" "}
                           <span className="mono">{item.interchangeStationCode}</span>
                         </div>
                         <div className="db-alert-reason">
                           {item.previousRisk && item.riskLevel ? (
-                            <span className="mono" style={{ color: "var(--text-primary)" }}>
+                            <span className="mono" style={{ color: "var(--db-text-primary)" }}>
                               {item.previousRisk} → {item.riskLevel} ·{" "}
                             </span>
                           ) : null}
@@ -412,6 +423,15 @@ export function DashboardView({
                 </div>
               )}
             </div>
+            {!notificationsUnavailable && recentNotifications.length > 0 && (
+              <div className="db-panel-footer">
+                <span>
+                  Latest <strong>{recentNotifications.length}</strong> of{" "}
+                  <strong>{notifications.length}</strong> alert
+                  {notifications.length === 1 ? "" : "s"}
+                </span>
+              </div>
+            )}
           </section>
 
           <section className="db-panel" aria-label="Monitoring activity">
@@ -424,13 +444,13 @@ export function DashboardView({
 
             <div className="db-panel-body">
               {monitoringUnavailable ? (
-                <p style={{ margin: 0, fontSize: 12.5, color: "var(--text-secondary)" }}>
+                <p style={{ margin: 0, fontSize: 12.5, color: "var(--db-text-secondary)" }}>
                   Monitoring status unavailable: {apiErrors.monitoring.message}
                 </p>
               ) : !lastCycle ? (
-                <p style={{ margin: 0, fontSize: 12.5, color: "var(--text-secondary)" }}>
+                <p style={{ margin: 0, fontSize: 12.5, color: "var(--db-text-secondary)", lineHeight: 1.5 }}>
                   No cycle summary recorded in this API instance yet. Use{" "}
-                  <strong>Run Monitoring Check</strong> to trigger an immediate evaluation.
+                  <strong style={{ color: "var(--db-text-primary)" }}>Run Monitoring Check</strong> to trigger an immediate evaluation.
                 </p>
               ) : (
                 <div className="db-cycle-grid">
@@ -460,7 +480,7 @@ export function DashboardView({
                       className="db-kv-value mono"
                       style={{
                         color:
-                          lastCycle.failedCount > 0 ? "var(--risk-missed-text)" : undefined,
+                          lastCycle.failedCount > 0 ? "var(--db-missed-text)" : undefined,
                       }}
                     >
                       {lastCycle.failedCount ?? "—"}
@@ -475,6 +495,14 @@ export function DashboardView({
                 </div>
               )}
             </div>
+            {!monitoringUnavailable && lastCycle && (
+              <div className="db-panel-footer">
+                <span>
+                  Last cycle <strong>{formatRelativeTime(lastCycle.finishedAt)}</strong>
+                </span>
+                <span className="mono">{lastCycle.trigger || "manual"}</span>
+              </div>
+            )}
           </section>
         </div>
       </div>

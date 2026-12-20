@@ -135,7 +135,7 @@ export function JourneyFormModal({
             Close
           </button>
         </div>
-        <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: 13 }}>
+        <p style={{ margin: 0, color: "var(--db-text-secondary)", fontSize: 13 }}>
           Specify both train numbers, your interchange station code, and your minimum required transfer time.
         </p>
 

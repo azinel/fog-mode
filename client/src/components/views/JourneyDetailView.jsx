@@ -100,7 +100,7 @@ export function JourneyDetailView({
     return (
       <div className="db-panel">
         <div className="db-panel-body db-stack-sm">
-          <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: 13 }}>
+          <p style={{ margin: 0, color: "var(--db-text-secondary)", fontSize: 13 }}>
             Loading connection timeline and live risk evaluation...
           </p>
           <div className="db-skeleton-row" />
@@ -184,12 +184,13 @@ export function JourneyDetailView({
               <div className="db-detail-meta">
                 <span className="mono">{journey.journeyDate}</span>
                 <span
-                  className={`badge ${
+                  className={`db-monitor-chip ${
                     journey.monitoringStatus === "ACTIVE"
-                      ? "tone-ice"
-                      : "tone-unknown"
+                      ? "is-active"
+                      : "is-inactive"
                   }`}
                 >
+                  <span className="db-monitor-dot" aria-hidden="true" />
                   {journey.monitoringStatus}
                 </span>
                 <RiskBadge risk={risk} />
@@ -348,7 +349,7 @@ export function JourneyDetailView({
                   ))}
                 </ul>
               ) : (
-                <p style={{ margin: 0, color: "var(--text-muted)", fontSize: 13 }}>
+                <p style={{ margin: 0, color: "var(--db-text-muted)", fontSize: 13 }}>
                   No decision evidence recorded yet. Click Re-evaluate to run a fresh check.
                 </p>
               )}
@@ -393,7 +394,7 @@ export function JourneyDetailView({
             </div>
 
             {hasFeedWarning && (
-              <p style={{ margin: 0, fontSize: 12, color: "var(--text-muted)" }}>
+              <p style={{ margin: 0, fontSize: 12, color: "var(--db-text-muted)", lineHeight: 1.5 }}>
                 One or both live RailCore feeds could not be retrieved:{" "}
                 {inboundResult.source !== "live" ? `${journey.firstTrainNumber} (${inboundResult.error})` : ""}
                 {inboundResult.source !== "live" && outboundResult.source !== "live" ? " · " : ""}
@@ -438,7 +439,7 @@ export function JourneyDetailView({
                 Risk Transition Log
               </span>
               {events.length === 0 ? (
-                <p style={{ margin: 0, color: "var(--text-muted)", fontSize: 12.5 }}>
+                <p style={{ margin: 0, color: "var(--db-text-muted)", fontSize: 12.5 }}>
                   No risk transitions recorded for this journey yet.
                 </p>
               ) : (
@@ -468,7 +469,7 @@ export function JourneyDetailView({
                 Notification Deliveries
               </span>
               {notifications.length === 0 ? (
-                <p style={{ margin: 0, color: "var(--text-muted)", fontSize: 12.5 }}>
+                <p style={{ margin: 0, color: "var(--db-text-muted)", fontSize: 12.5 }}>
                   No alerts dispatched for this journey yet.
                 </p>
               ) : (

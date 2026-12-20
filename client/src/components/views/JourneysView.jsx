@@ -265,7 +265,7 @@ export function JourneysView({
                             style={{
                               display: "block",
                               fontSize: 11,
-                              color: "var(--text-muted)",
+                              color: "var(--db-text-muted)",
                             }}
                           >
                             min {journey.minimumTransferMinutes}m
@@ -273,16 +273,17 @@ export function JourneysView({
                         </td>
                         <td>
                           <span
-                            className={`badge ${
+                            className={`db-monitor-chip ${
                               journey.monitoringStatus === "ACTIVE"
-                                ? "tone-ice"
-                                : "tone-unknown"
+                                ? "is-active"
+                                : "is-inactive"
                             }`}
                           >
+                            <span className="db-monitor-dot" aria-hidden="true" />
                             {journey.monitoringStatus}
                           </span>
                         </td>
-                        <td style={{ color: "var(--text-secondary)", fontSize: 12 }}>
+                        <td style={{ color: "var(--db-text-secondary)", fontSize: 12.5 }}>
                           {formatRelativeTime(journey.lastCheckedAt)}
                         </td>
                         <td>
@@ -321,12 +322,13 @@ export function JourneysView({
                         <div className="db-route-meta">
                           <span className="mono">{journey.journeyDate}</span>
                           <span
-                            className={`badge ${
+                            className={`db-monitor-chip ${
                               journey.monitoringStatus === "ACTIVE"
-                                ? "tone-ice"
-                                : "tone-unknown"
+                                ? "is-active"
+                                : "is-inactive"
                             }`}
                           >
+                            <span className="db-monitor-dot" aria-hidden="true" />
                             {journey.monitoringStatus}
                           </span>
                         </div>
@@ -339,7 +341,7 @@ export function JourneysView({
                         <span className="db-kv-label">Buffer</span>
                         <span className="db-kv-value mono">
                           {hasRemaining ? formatMinutesSigned(remaining) : "—"}{" "}
-                          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                          <span style={{ fontSize: 11.5, color: "var(--db-text-muted)", fontWeight: 500 }}>
                             (min {journey.minimumTransferMinutes}m)
                           </span>
                         </span>
@@ -362,6 +364,21 @@ export function JourneysView({
           </>
         )}
       </div>
+      {!loadError && journeys.length > 0 && (
+        <div className="db-panel-footer">
+          <span>
+            Showing <strong>{filtered.length}</strong> of <strong>{journeys.length}</strong> saved journey
+            {journeys.length === 1 ? "" : "s"}
+          </span>
+          <span>
+            <strong>{journeys.filter((j) => j.monitoringStatus === "ACTIVE").length}</strong> active ·{" "}
+            <strong>{journeys.filter((j) => j.monitoringStatus === "PAUSED").length}</strong> paused
+            {journeys.some((j) => j.monitoringStatus === "ARCHIVED")
+              ? ` · ${journeys.filter((j) => j.monitoringStatus === "ARCHIVED").length} archived`
+              : ""}
+          </span>
+        </div>
+      )}
     </section>
   );
 }

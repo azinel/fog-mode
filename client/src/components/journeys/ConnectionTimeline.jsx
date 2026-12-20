@@ -128,7 +128,7 @@ export function ConnectionTimeline({
                 ? `Scheduled: ${formatTimingValue(originStop.scheduled.departure)}`
                 : "No scheduled time returned"}
             </div>
-            <div>
+            <div className="timeline-node-footer">
               <TimingBasisBadge stop={originStop} />
             </div>
           </article>
@@ -165,7 +165,7 @@ export function ConnectionTimeline({
                 ? ` · PF ${inboundInterchangeStop.platform}`
                 : ""}
             </div>
-            <div>
+            <div className="timeline-node-footer">
               <TimingBasisBadge
                 type={
                   typeof inboundTimingType === "string"
@@ -192,18 +192,18 @@ export function ConnectionTimeline({
             <div className="timeline-time-primary" style={{ fontSize: 18 }}>
               {hasAvailable ? formatMinutesPlain(riskAssessment.availableMinutes) : "—"}
             </div>
-            <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
+            <div style={{ fontSize: 12, color: "var(--db-text-secondary)" }}>
               Required:{" "}
-              <strong className="mono">
+              <strong className="mono" style={{ color: "var(--db-text-primary)" }}>
                 {formatMinutesPlain(
                   riskAssessment?.requiredBufferMinutes ??
                     journey.minimumTransferMinutes
                 )}
               </strong>
             </div>
-            <div style={{ fontSize: 12 }}>
+            <div style={{ fontSize: 12, color: "var(--db-text-secondary)" }}>
               Buffer:{" "}
-              <strong className="mono">
+              <strong className="mono" style={{ color: "var(--db-text-primary)" }}>
                 {hasRemaining
                   ? formatMinutesSigned(riskAssessment.remainingBufferMinutes)
                   : "—"}
@@ -237,7 +237,7 @@ export function ConnectionTimeline({
                 ? ` · PF ${outboundInterchangeStop.platform}`
                 : ""}
             </div>
-            <div>
+            <div className="timeline-node-footer">
               <TimingBasisBadge
                 type={
                   typeof outboundTimingType === "string"
@@ -285,7 +285,7 @@ export function ConnectionTimeline({
                 ? `Scheduled: ${formatTimingValue(destinationStop.scheduled.arrival)}`
                 : "No scheduled time returned"}
             </div>
-            <div>
+            <div className="timeline-node-footer">
               <TimingBasisBadge stop={destinationStop} />
             </div>
           </article>

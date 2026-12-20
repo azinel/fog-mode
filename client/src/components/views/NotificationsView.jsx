@@ -89,15 +89,14 @@ export function NotificationsView({
       <div className="db-notif-summary" aria-label="Notification delivery summary">
         <div className="db-notif-stat">
           <span className="db-kv-label">Total Alerts</span>
-          <span className="db-kv-value mono">
+          <span className="db-notif-stat-value">
             {loadError ? "—" : notifications.length}
           </span>
         </div>
         <div className="db-notif-stat">
           <span className="db-kv-label">Sent</span>
           <span
-            className="db-kv-value mono"
-            style={{ color: sentCount > 0 ? "var(--risk-safe-text)" : undefined }}
+            className={`db-notif-stat-value ${sentCount > 0 ? "is-safe" : ""}`}
           >
             {loadError ? "—" : sentCount}
           </span>
@@ -105,8 +104,7 @@ export function NotificationsView({
         <div className="db-notif-stat">
           <span className="db-kv-label">Failed</span>
           <span
-            className="db-kv-value mono"
-            style={{ color: failedCount > 0 ? "var(--risk-missed-text)" : undefined }}
+            className={`db-notif-stat-value ${failedCount > 0 ? "is-missed" : ""}`}
           >
             {loadError ? "—" : failedCount}
           </span>
@@ -114,8 +112,7 @@ export function NotificationsView({
         <div className="db-notif-stat">
           <span className="db-kv-label">Pending</span>
           <span
-            className="db-kv-value mono"
-            style={{ color: pendingCount > 0 ? "var(--risk-at-risk-text)" : undefined }}
+            className={`db-notif-stat-value ${pendingCount > 0 ? "is-risk" : ""}`}
           >
             {loadError ? "—" : pendingCount}
           </span>
@@ -220,7 +217,7 @@ export function NotificationsView({
                   <div className="db-notif-meta">
                     <span>
                       Route:{" "}
-                      <strong className="mono" style={{ color: "var(--text-primary)" }}>
+                      <strong className="mono">
                         {item.firstTrainNumber} → {item.connectingTrainNumber}
                       </strong>{" "}
                       at <strong className="mono">{item.interchangeStationCode}</strong>
@@ -246,6 +243,16 @@ export function NotificationsView({
           </div>
         )}
       </div>
+      {!loadError && notifications.length > 0 && (
+        <div className="db-panel-footer">
+          <span>
+            Showing <strong>{filtered.length}</strong> of{" "}
+            <strong>{notifications.length}</strong> notification
+            {notifications.length === 1 ? "" : "s"}
+          </span>
+          <span>Transition alerts with bounded delivery retries</span>
+        </div>
+      )}
     </section>
   );
 }
