@@ -250,3 +250,175 @@ test("LandingPage renders required sections, illustrative labels, AWS architectu
   assert.match(sidebarHtml, /href="#\/"/);
   assert.match(sidebarHtml, /Back to Homepage/);
 });
+
+test("DashboardView differentiates API unavailable from empty journeys and renders real risk states", async () => {
+  const { DashboardView } = await vite.ssrLoadModule(
+    "/src/components/views/DashboardView.jsx"
+  );
+  const { Topbar } = await vite.ssrLoadModule(
+    "/src/components/layout/Topbar.jsx"
+  );
+  const { JourneysView } = await vite.ssrLoadModule(
+    "/src/components/views/JourneysView.jsx"
+  );
+  const { NotificationsView } = await vite.ssrLoadModule(
+    "/src/components/views/NotificationsView.jsx"
+  );
+  const { ConnectionTimeline } = await vite.ssrLoadModule(
+    "/src/components/journeys/ConnectionTimeline.jsx"
+  );
+
+  // API unavailable must NOT show false zero counts
+  const errDashHtml = renderToStaticMarkup(
+    React.createElement(DashboardView, {
+      journeys: [],
+      notifications: [],
+      monitoringStatus: null,
+      healthStatus: null,
+      apiErrors: {
+        health: { message: "Backend unreachable", code: "NETWORK_ERROR", status: 0 },
+        journeys: { message: "HTTP 502 from upstream", code: "API_ERROR", status: 502 },
+        notifications: { message: "Notifications down", code: "API_ERROR", status: 503 },
+        monitoring: { message: "Monitoring unavailable", code: "API_ERROR", status: 503 },
+      },
+      onRefresh: () => {},
+      onAddJourney: () => {},
+      onOpenJourney: () => {},
+      onNavigate: () => {},
+    })
+  );
+  assert.match(errDashHtml, /Unable to load monitored connections/);
+  assert.match(errDashHtml, /HTTP 502 from upstream/);
+  assert.match(errDashHtml, /Notifications unavailable/);
+  assert.match(errDashHtml, /API unavailable/);
+  assert.match(errDashHtml, /—/);
+
+  // Genuine empty state shows 0 and Add Journey CTA
+  const emptyDashHtml = renderToStaticMarkup(
+    React.createElement(DashboardView, {
+      journeys: [],
+      notifications: [],
+      monitoringStatus: { enabled: false, schedulerMode: "external", schedulerRunning: false },
+      healthStatus: { status: "ok" },
+      apiErrors: {},
+      onRefresh: () => {},
+      onAddJourney: () => {},
+      onOpenJourney: () => {},
+      onNavigate: () => {},
+    })
+  );
+  assert.match(emptyDashHtml, /No active journeys monitored yet/);
+  assert.match(emptyDashHtml, /EventBridge/);
+  assert.match(emptyDashHtml, /\+ Add Journey/);
+
+  // Real journey rendering with AT_RISK + Inspect Journey action
+  const liveDashHtml = renderToStaticMarkup(
+    React.createElement(DashboardView, {
+      journeys: [
+        {
+          id: "j-live",
+          firstTrainNumber: "69188",
+          connectingTrainNumber: "12951",
+          interchangeStationCode: "RTM",
+          minimumTransferMinutes: 15,
+          journeyDate: "2026-12-20",
+          monitoringStatus: "ACTIVE",
+          latestRisk: "AT_RISK",
+          latestRiskAssessment: {
+            availableMinutes: 12,
+            requiredBufferMinutes: 15,
+            remainingBufferMinutes: -3,
+            confidence: {
+              inboundTimingType: "confirmed_live",
+              outboundTimingType: "predicted",
+              isStale: false,
+              hasConflicts: false,
+            },
+          },
+          lastCheckedAt: "2026-12-20T12:00:00.000Z",
+        },
+      ],
+      notifications: [],
+      monitoringStatus: { enabled: false, schedulerMode: "external" },
+      healthStatus: { status: "ok" },
+      apiErrors: {},
+      onRefresh: () => {},
+      onAddJourney: () => {},
+      onOpenJourney: () => {},
+      onNavigate: () => {},
+    })
+  );
+  assert.match(liveDashHtml, /At Risk/);
+  assert.match(liveDashHtml, /-3m/);
+  assert.match(liveDashHtml, /Inspect Journey/);
+  assert.match(liveDashHtml, /Includes predicted timing/);
+
+  // Topbar status pills
+  const topbarOfflineHtml = renderToStaticMarkup(
+    React.createElement(Topbar, {
+      title: "Connection Intelligence",
+      subtitle: "Live monitoring",
+      monitoringStatus: null,
+      healthStatus: null,
+      healthError: { message: "Offline" },
+      monitoringError: { message: "Unavailable" },
+      runningCycle: false,
+      refreshing: false,
+      onRunCycle: () => {},
+      onRefresh: () => {},
+      onOpenMobileMenu: () => {},
+    })
+  );
+  assert.match(topbarOfflineHtml, /Connection Intelligence/);
+  assert.match(topbarOfflineHtml, /API Unreachable/);
+  assert.match(topbarOfflineHtml, /Monitoring Unavailable/);
+  assert.match(topbarOfflineHtml, /Run Monitoring Check/);
+
+  // JourneysView API error state
+  const errJourneysHtml = renderToStaticMarkup(
+    React.createElement(JourneysView, {
+      journeys: [],
+      loadError: { message: "Server timeout", code: "NETWORK_ERROR", status: 0 },
+      onRetry: () => {},
+      onAddJourney: () => {},
+      onEditJourney: () => {},
+      onTogglePause: () => {},
+      onDeleteJourney: () => {},
+      onOpenJourney: () => {},
+    })
+  );
+  assert.match(errJourneysHtml, /Unable to load journeys/);
+  assert.match(errJourneysHtml, /Server timeout/);
+
+  // NotificationsView API error state
+  const errNotifHtml = renderToStaticMarkup(
+    React.createElement(NotificationsView, {
+      notifications: [],
+      loadError: { message: "Bad gateway", code: "API_ERROR", status: 502 },
+      onRetryLoad: () => {},
+      onRetryNotification: () => {},
+    })
+  );
+  assert.match(errNotifHtml, /Unable to load notifications/);
+  assert.match(errNotifHtml, /Bad gateway/);
+  assert.match(errNotifHtml, /—/);
+
+  // ConnectionTimeline consolidated UNKNOWN state when both live feeds are missing
+  const unknownTimelineHtml = renderToStaticMarkup(
+    React.createElement(ConnectionTimeline, {
+      journey: {
+        id: "j-unk",
+        firstTrainNumber: "69188",
+        connectingTrainNumber: "12951",
+        interchangeStationCode: "RTM",
+        minimumTransferMinutes: 15,
+        journeyDate: "2026-12-20",
+        monitoringStatus: "ACTIVE",
+      },
+      riskAssessment: { risk: "UNKNOWN" },
+      inboundTrainData: null,
+      outboundTrainData: null,
+    })
+  );
+  assert.match(unknownTimelineHtml, /Live timing data is currently unavailable/);
+});

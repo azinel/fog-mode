@@ -1,22 +1,41 @@
 import { MenuIcon } from "../icons/RailIcons.jsx";
 import { formatRelativeTime } from "../../utils/formatters.js";
 
+function getMonitoringModeLabel(monitoringStatus, monitoringError) {
+  if (monitoringError || !monitoringStatus) {
+    return { label: "Monitoring Unavailable", tone: "unknown" };
+  }
+  if (monitoringStatus.cycleInProgress) {
+    return { label: "Cycle Running", tone: "ice" };
+  }
+  if (monitoringStatus.schedulerMode === "external") {
+    return { label: "Scheduled (EventBridge)", tone: "ice" };
+  }
+  if (monitoringStatus.schedulerRunning) {
+    return { label: "Local Scheduler Active", tone: "safe" };
+  }
+  if (monitoringStatus.enabled) {
+    return { label: "Monitoring Enabled", tone: "safe" };
+  }
+  return { label: "Manual Check Mode", tone: "unknown" };
+}
+
 export function Topbar({
   title,
   subtitle,
   monitoringStatus,
   healthStatus,
+  healthError,
+  monitoringError,
   runningCycle,
+  refreshing,
   onRunCycle,
   onRefresh,
   onOpenMobileMenu,
 }) {
   const isCycleActive = monitoringStatus?.cycleInProgress || runningCycle;
-  const schedulerLabel = monitoringStatus?.schedulerRunning
-    ? "Auto-monitor active"
-    : monitoringStatus?.enabled
-      ? "Monitor enabled"
-      : "Manual check mode";
+  const apiOnline = healthStatus?.status === "ok" && !healthError;
+  const monitorMeta = getMonitoringModeLabel(monitoringStatus, monitoringError);
 
   return (
     <header className="topbar">
@@ -36,28 +55,43 @@ export function Topbar({
       </div>
 
       <div className="topbar-actions">
-        <span
-          className={`badge topbar-status-badge ${
-            healthStatus?.status === "ok" ? "tone-safe" : "tone-unknown"
-          }`}
-          title={
-            monitoringStatus?.lastCycleSummary?.finishedAt
-              ? `Last cycle: ${formatRelativeTime(
-                  monitoringStatus.lastCycleSummary.finishedAt
-                )}`
-              : "Backend health"
-          }
-        >
-          <span className="badge-dot" aria-hidden="true" />
-          {healthStatus?.status === "ok" ? schedulerLabel : "Server status unknown"}
-        </span>
+        <div className="db-status-group topbar-status-badge">
+          <span
+            className={`db-status-pill ${apiOnline ? "tone-safe" : "tone-missed"}`}
+            title={
+              healthError
+                ? healthError.message
+                : apiOnline
+                  ? "Backend API reachable"
+                  : "Backend health unavailable"
+            }
+          >
+            <span className="db-status-dot" aria-hidden="true" />
+            {apiOnline ? "API Online" : "API Unreachable"}
+          </span>
+
+          <span
+            className={`db-status-pill tone-${monitorMeta.tone}`}
+            title={
+              monitoringStatus?.lastCycleSummary?.finishedAt
+                ? `Last cycle: ${formatRelativeTime(
+                    monitoringStatus.lastCycleSummary.finishedAt
+                  )}`
+                : monitoringError?.message || "Monitoring scheduler status"
+            }
+          >
+            <span className="db-status-dot" aria-hidden="true" />
+            {monitorMeta.label}
+          </span>
+        </div>
 
         <button
           type="button"
           className="btn btn-sm"
           onClick={onRefresh}
+          disabled={refreshing}
         >
-          Refresh
+          {refreshing ? "Refreshing..." : "Refresh"}
         </button>
 
         <button
@@ -66,7 +100,7 @@ export function Topbar({
           onClick={onRunCycle}
           disabled={isCycleActive}
         >
-          {isCycleActive ? "Checking..." : "Run Check"}
+          {isCycleActive ? "Checking..." : "Run Monitoring Check"}
         </button>
       </div>
     </header>

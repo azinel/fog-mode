@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import "./styles/dashboard.css";
 import { apiClient } from "./api/client.js";
 import { Sidebar } from "./components/layout/Sidebar.jsx";
 import { Topbar } from "./components/layout/Topbar.jsx";
@@ -11,22 +12,32 @@ import { StateNotice } from "./components/ui/StateNotice.jsx";
 
 const VIEW_HEADERS = {
   overview: {
-    title: "Overview",
-    subtitle: "Active connection health, transfer buffers, and recent risk alerts",
+    title: "Connection Intelligence",
+    subtitle: "Live connection risk monitoring, transfer buffers, and transition alerts",
   },
   journeys: {
     title: "My Journeys",
-    subtitle: "Create, edit, pause, and inspect monitored rail connections",
+    subtitle: "Create, filter, pause, and inspect monitored rail connections",
   },
   "journey-detail": {
     title: "Journey Details",
-    subtitle: "Connection timeline, timing certainty, and transition audit log",
+    subtitle: "Transfer buffer assessment, timing evidence, and monitoring audit log",
   },
   notifications: {
     title: "Notifications",
-    subtitle: "Risk transition alerts and delivery status",
+    subtitle: "Risk transition alerts, delivery status, and retry controls",
   },
 };
+
+function formatApiError(err, fallback) {
+  if (!err) return { message: fallback, code: null, status: 0, requestId: null };
+  return {
+    message: err.message || fallback,
+    code: err.code || null,
+    status: err.status || 0,
+    requestId: err.requestId || null,
+  };
+}
 
 export function App({ client = apiClient }) {
   const [activeView, setActiveView] = useState("overview");
@@ -38,7 +49,15 @@ export function App({ client = apiClient }) {
   const [monitoringStatus, setMonitoringStatus] = useState(null);
   const [healthStatus, setHealthStatus] = useState(null);
 
+  const [apiErrors, setApiErrors] = useState({
+    health: null,
+    journeys: null,
+    notifications: null,
+    monitoring: null,
+  });
+
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [bannerError, setBannerError] = useState(null);
   const [actionNotice, setActionNotice] = useState(null);
   const [runningCycle, setRunningCycle] = useState(false);
@@ -48,6 +67,7 @@ export function App({ client = apiClient }) {
 
   const refreshAll = useCallback(async () => {
     setBannerError(null);
+    setRefreshing(true);
     try {
       const [healthRes, journeysRes, notificationsRes, statusRes] =
         await Promise.allSettled([
@@ -57,29 +77,57 @@ export function App({ client = apiClient }) {
           client.getMonitoringStatus(),
         ]);
 
+      const nextErrors = {
+        health: null,
+        journeys: null,
+        notifications: null,
+        monitoring: null,
+      };
+
       if (healthRes.status === "fulfilled") {
         setHealthStatus(healthRes.value);
       } else {
         setHealthStatus(null);
+        nextErrors.health = formatApiError(
+          healthRes.reason,
+          "Backend health check failed"
+        );
       }
 
       if (journeysRes.status === "fulfilled") {
-        setJourneys(journeysRes.value);
+        setJourneys(Array.isArray(journeysRes.value) ? journeysRes.value : []);
       } else {
-        setBannerError(
-          journeysRes.reason?.message || "Failed to load journeys from server"
+        nextErrors.journeys = formatApiError(
+          journeysRes.reason,
+          "Failed to load journeys from server"
         );
       }
 
       if (notificationsRes.status === "fulfilled") {
-        setNotifications(notificationsRes.value);
+        setNotifications(
+          Array.isArray(notificationsRes.value) ? notificationsRes.value : []
+        );
+      } else {
+        nextErrors.notifications = formatApiError(
+          notificationsRes.reason,
+          "Failed to load notifications from server"
+        );
       }
 
       if (statusRes.status === "fulfilled") {
         setMonitoringStatus(statusRes.value);
+      } else {
+        setMonitoringStatus(null);
+        nextErrors.monitoring = formatApiError(
+          statusRes.reason,
+          "Monitoring status is currently unavailable"
+        );
       }
+
+      setApiErrors(nextErrors);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [client]);
 
@@ -123,7 +171,9 @@ export function App({ client = apiClient }) {
       );
       await refreshAll();
     } catch (err) {
-      setBannerError(err?.message || "Failed to update monitoring status");
+      setBannerError(
+        err?.message || "Failed to update monitoring status"
+      );
     }
   }
 
@@ -151,7 +201,8 @@ export function App({ client = apiClient }) {
       );
       await refreshAll();
     } catch (err) {
-      setBannerError(err?.message || "Monitoring check failed");
+      const detail = err?.code ? ` (${err.code})` : "";
+      setBannerError(`${err?.message || "Monitoring check failed"}${detail}`);
     } finally {
       setRunningCycle(false);
     }
@@ -168,15 +219,19 @@ export function App({ client = apiClient }) {
       );
       await refreshAll();
     } catch (err) {
-      setBannerError(err?.message || "Failed to retry notification");
+      const detail = err?.code ? ` (${err.code})` : "";
+      setBannerError(`${err?.message || "Failed to retry notification"}${detail}`);
     }
   }
 
   const counts = {
-    activeJourneys: journeys.filter((j) => j.monitoringStatus === "ACTIVE").length,
-    totalNotifications: notifications.length,
-    failedNotifications: notifications.filter((n) => n.status === "FAILED")
-      .length,
+    activeJourneys: apiErrors.journeys
+      ? 0
+      : journeys.filter((j) => j.monitoringStatus === "ACTIVE").length,
+    totalNotifications: apiErrors.notifications ? 0 : notifications.length,
+    failedNotifications: apiErrors.notifications
+      ? 0
+      : notifications.filter((n) => n.status === "FAILED").length,
   };
 
   const header = VIEW_HEADERS[activeView] || VIEW_HEADERS.overview;
@@ -200,7 +255,10 @@ export function App({ client = apiClient }) {
           subtitle={header.subtitle}
           monitoringStatus={monitoringStatus}
           healthStatus={healthStatus}
+          healthError={apiErrors.health}
+          monitoringError={apiErrors.monitoring}
           runningCycle={runningCycle}
+          refreshing={refreshing}
           onRunCycle={handleRunCycle}
           onRefresh={refreshAll}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
@@ -210,7 +268,7 @@ export function App({ client = apiClient }) {
           {bannerError && (
             <StateNotice
               tone="error"
-              title="Error"
+              title="Action failed"
               message={bannerError}
               action={
                 <button
@@ -240,10 +298,15 @@ export function App({ client = apiClient }) {
           )}
 
           {loading ? (
-            <div className="panel">
-              <p style={{ margin: 0, color: "var(--text-secondary)" }}>
-                Connecting to Fog Mode backend...
-              </p>
+            <div className="db-panel">
+              <div className="db-panel-body db-stack-sm">
+                <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: 13 }}>
+                  Loading connection intelligence from Fog Mode API...
+                </p>
+                <div className="db-skeleton-row" />
+                <div className="db-skeleton-row" />
+                <div className="db-skeleton-row" />
+              </div>
             </div>
           ) : activeView === "overview" ? (
             <DashboardView
@@ -251,6 +314,8 @@ export function App({ client = apiClient }) {
               notifications={notifications}
               monitoringStatus={monitoringStatus}
               healthStatus={healthStatus}
+              apiErrors={apiErrors}
+              onRefresh={refreshAll}
               onAddJourney={openAddModal}
               onOpenJourney={openJourneyDetail}
               onNavigate={setActiveView}
@@ -258,6 +323,8 @@ export function App({ client = apiClient }) {
           ) : activeView === "journeys" ? (
             <JourneysView
               journeys={journeys}
+              loadError={apiErrors.journeys}
+              onRetry={refreshAll}
               onAddJourney={openAddModal}
               onEditJourney={openEditModal}
               onTogglePause={handleTogglePause}
@@ -276,6 +343,8 @@ export function App({ client = apiClient }) {
           ) : (
             <NotificationsView
               notifications={notifications}
+              loadError={apiErrors.notifications}
+              onRetryLoad={refreshAll}
               onRetryNotification={handleRetryNotification}
             />
           )}

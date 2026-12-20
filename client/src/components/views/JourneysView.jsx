@@ -3,10 +3,13 @@ import {
   formatMinutesSigned,
   formatRelativeTime,
 } from "../../utils/formatters.js";
+import { TrainIcon } from "../icons/RailIcons.jsx";
 import { RiskBadge } from "../ui/RiskBadge.jsx";
 
 export function JourneysView({
   journeys,
+  loadError = null,
+  onRetry,
   onAddJourney,
   onEditJourney,
   onTogglePause,
@@ -17,6 +20,8 @@ export function JourneysView({
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [busyId, setBusyId] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+
+  const hasFilters = Boolean(search.trim()) || statusFilter !== "ALL";
 
   const filtered = journeys.filter((j) => {
     if (statusFilter !== "ALL" && j.monitoringStatus !== statusFilter) {
@@ -52,14 +57,92 @@ export function JourneysView({
     }
   }
 
+  function clearFilters() {
+    setSearch("");
+    setStatusFilter("ALL");
+  }
+
+  function renderActions(journey) {
+    const isBusy = busyId === journey.id;
+    const isPaused = journey.monitoringStatus === "PAUSED";
+
+    return (
+      <>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => onOpenJourney(journey.id)}
+        >
+          Inspect
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => onEditJourney(journey)}
+          disabled={isBusy}
+        >
+          Edit
+        </button>
+        {journey.monitoringStatus !== "ARCHIVED" && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => handleToggle(journey)}
+            disabled={isBusy}
+          >
+            {isPaused ? "Resume" : "Pause"}
+          </button>
+        )}
+        {confirmDeleteId === journey.id ? (
+          <>
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              onClick={() => handleDelete(journey.id)}
+              disabled={isBusy}
+            >
+              Confirm
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setConfirmDeleteId(null)}
+              disabled={isBusy}
+            >
+              Cancel
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            onClick={() => setConfirmDeleteId(journey.id)}
+            disabled={isBusy}
+          >
+            Delete
+          </button>
+        )}
+      </>
+    );
+  }
+
   return (
-    <section className="panel" aria-label="Journey management">
-      <div className="panel-header" style={{ flexWrap: "wrap" }}>
+    <section className="db-panel" aria-label="Journey management">
+      <div className="db-panel-header">
+        <div className="db-panel-title-wrap">
+          <h2 className="db-panel-title">Monitored Connections</h2>
+          <p className="db-panel-subtitle">
+            {loadError
+              ? "Unable to load journey inventory from backend"
+              : `${filtered.length} of ${journeys.length} connection${journeys.length === 1 ? "" : "s"} shown`}
+          </p>
+        </div>
+
         <div className="filter-bar">
           <input
             type="search"
             className="input filter-search"
-            placeholder="Filter by train or station..."
+            placeholder="Search train number or station..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             aria-label="Filter journeys"
@@ -75,161 +158,210 @@ export function JourneysView({
             <option value="PAUSED">Paused</option>
             <option value="ARCHIVED">Archived</option>
           </select>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={onAddJourney}
+          >
+            + Add Journey
+          </button>
         </div>
-
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={onAddJourney}
-        >
-          + Add Journey
-        </button>
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="empty-state">
-          <p style={{ margin: "0 0 10px" }}>
-            {journeys.length === 0
-              ? "No saved journeys yet."
-              : "No journeys match your current filters."}
-          </p>
-          {journeys.length === 0 && (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={onAddJourney}
-            >
-              Create Journey
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Connection</th>
-                <th>Interchange</th>
-                <th>Date</th>
-                <th>Risk</th>
-                <th>Remaining Buffer</th>
-                <th>Monitoring</th>
-                <th>Last Checked</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
+      <div className="db-panel-body-flush">
+        {loadError ? (
+          <div className="db-state-box" role="alert">
+            <span className="db-state-icon is-error" aria-hidden="true">
+              <TrainIcon size={18} />
+            </span>
+            <p className="db-state-title">Unable to load journeys</p>
+            <p className="db-state-desc">{loadError.message}</p>
+            {loadError.code && (
+              <span className="db-state-code">
+                Code: {loadError.code}
+                {loadError.status ? ` · HTTP ${loadError.status}` : ""}
+              </span>
+            )}
+            {onRetry && (
+              <button type="button" className="btn btn-sm" onClick={onRetry}>
+                Retry
+              </button>
+            )}
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="db-state-box">
+            <span className="db-state-icon" aria-hidden="true">
+              <TrainIcon size={18} />
+            </span>
+            <p className="db-state-title">
+              {journeys.length === 0
+                ? "No saved journeys yet"
+                : "No journeys match your filters"}
+            </p>
+            <p className="db-state-desc">
+              {journeys.length === 0
+                ? "Add a train pair, interchange station, and minimum transfer buffer to begin monitoring."
+                : "Try adjusting your search query or monitoring status filter."}
+            </p>
+            {journeys.length === 0 ? (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={onAddJourney}
+              >
+                Create Journey
+              </button>
+            ) : hasFilters ? (
+              <button type="button" className="btn btn-sm" onClick={clearFilters}>
+                Clear Filters
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <>
+            {/* Desktop / Tablet Structured Table */}
+            <div className="table-wrap db-journeys-table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Route</th>
+                    <th>Date</th>
+                    <th>Risk</th>
+                    <th>Transfer Buffer</th>
+                    <th>Monitoring</th>
+                    <th>Last Checked</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((journey) => {
+                    const remaining =
+                      journey.latestRiskAssessment?.remainingBufferMinutes;
+                    const hasRemaining =
+                      typeof remaining === "number" && Number.isFinite(remaining);
+
+                    return (
+                      <tr key={journey.id}>
+                        <td className="nowrap">
+                          <div className="db-route-line" style={{ fontSize: 13.5 }}>
+                            <span>{journey.firstTrainNumber}</span>
+                            <span className="db-route-arrow" aria-hidden="true">→</span>
+                            <span className="db-station-chip">
+                              {journey.interchangeStationCode}
+                            </span>
+                            <span className="db-route-arrow" aria-hidden="true">→</span>
+                            <span>{journey.connectingTrainNumber}</span>
+                          </div>
+                        </td>
+                        <td className="mono nowrap" style={{ fontSize: 12.5 }}>
+                          {journey.journeyDate}
+                        </td>
+                        <td>
+                          <RiskBadge risk={journey.latestRisk || "UNKNOWN"} />
+                        </td>
+                        <td className="mono nowrap">
+                          {hasRemaining ? formatMinutesSigned(remaining) : "—"}
+                          <span
+                            style={{
+                              display: "block",
+                              fontSize: 11,
+                              color: "var(--text-muted)",
+                            }}
+                          >
+                            min {journey.minimumTransferMinutes}m
+                          </span>
+                        </td>
+                        <td>
+                          <span
+                            className={`badge ${
+                              journey.monitoringStatus === "ACTIVE"
+                                ? "tone-ice"
+                                : "tone-unknown"
+                            }`}
+                          >
+                            {journey.monitoringStatus}
+                          </span>
+                        </td>
+                        <td style={{ color: "var(--text-secondary)", fontSize: 12 }}>
+                          {formatRelativeTime(journey.lastCheckedAt)}
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            {renderActions(journey)}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Stacked Cards */}
+            <div className="db-journeys-mobile">
               {filtered.map((journey) => {
-                const isBusy = busyId === journey.id;
-                const isPaused = journey.monitoringStatus === "PAUSED";
+                const remaining =
+                  journey.latestRiskAssessment?.remainingBufferMinutes;
+                const hasRemaining =
+                  typeof remaining === "number" && Number.isFinite(remaining);
 
                 return (
-                  <tr key={journey.id}>
-                    <td className="mono nowrap" style={{ fontWeight: 600 }}>
-                      {journey.firstTrainNumber} → {journey.connectingTrainNumber}
-                    </td>
-                    <td>
-                      <span className="interchange-chip">
-                        {journey.interchangeStationCode}
-                      </span>
-                    </td>
-                    <td className="mono nowrap">{journey.journeyDate}</td>
-                    <td>
-                      <RiskBadge risk={journey.latestRisk || "UNKNOWN"} />
-                    </td>
-                    <td className="mono">
-                      {formatMinutesSigned(
-                        journey.latestRiskAssessment?.remainingBufferMinutes
-                      )}
-                      <span
-                        style={{
-                          display: "block",
-                          fontSize: 11,
-                          color: "var(--text-muted)",
-                        }}
-                      >
-                        req {journey.minimumTransferMinutes}m
-                      </span>
-                    </td>
-                    <td>
-                      <span
-                        className={`badge ${
-                          journey.monitoringStatus === "ACTIVE"
-                            ? "tone-ice"
-                            : "tone-unknown"
-                        }`}
-                      >
-                        {journey.monitoringStatus}
-                      </span>
-                    </td>
-                    <td style={{ color: "var(--text-secondary)", fontSize: 12 }}>
-                      {formatRelativeTime(journey.lastCheckedAt)}
-                    </td>
-                    <td>
-                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => onOpenJourney(journey.id)}
-                        >
-                          Timeline
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => onEditJourney(journey)}
-                          disabled={isBusy}
-                        >
-                          Edit
-                        </button>
-                        {journey.monitoringStatus !== "ARCHIVED" && (
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() => handleToggle(journey)}
-                            disabled={isBusy}
+                  <article key={journey.id} className="db-journey-mobile-card">
+                    <div className="db-journey-mobile-top">
+                      <div>
+                        <div className="db-route-line" style={{ fontSize: 14 }}>
+                          <span>{journey.firstTrainNumber}</span>
+                          <span className="db-route-arrow" aria-hidden="true">→</span>
+                          <span className="db-station-chip">
+                            {journey.interchangeStationCode}
+                          </span>
+                          <span className="db-route-arrow" aria-hidden="true">→</span>
+                          <span>{journey.connectingTrainNumber}</span>
+                        </div>
+                        <div className="db-route-meta">
+                          <span className="mono">{journey.journeyDate}</span>
+                          <span
+                            className={`badge ${
+                              journey.monitoringStatus === "ACTIVE"
+                                ? "tone-ice"
+                                : "tone-unknown"
+                            }`}
                           >
-                            {isPaused ? "Resume" : "Pause"}
-                          </button>
-                        )}
-                        {confirmDeleteId === journey.id ? (
-                          <>
-                            <button
-                              type="button"
-                              className="btn btn-danger btn-sm"
-                              onClick={() => handleDelete(journey.id)}
-                              disabled={isBusy}
-                            >
-                              Confirm
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              onClick={() => setConfirmDeleteId(null)}
-                              disabled={isBusy}
-                            >
-                              Cancel
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn btn-danger btn-sm"
-                            onClick={() => setConfirmDeleteId(journey.id)}
-                            disabled={isBusy}
-                          >
-                            Delete
-                          </button>
-                        )}
+                            {journey.monitoringStatus}
+                          </span>
+                        </div>
                       </div>
-                    </td>
-                  </tr>
+                      <RiskBadge risk={journey.latestRisk || "UNKNOWN"} />
+                    </div>
+
+                    <div className="db-journey-mobile-meta">
+                      <div className="db-kv">
+                        <span className="db-kv-label">Buffer</span>
+                        <span className="db-kv-value mono">
+                          {hasRemaining ? formatMinutesSigned(remaining) : "—"}{" "}
+                          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                            (min {journey.minimumTransferMinutes}m)
+                          </span>
+                        </span>
+                      </div>
+                      <div className="db-kv">
+                        <span className="db-kv-label">Last Checked</span>
+                        <span className="db-kv-value" style={{ fontSize: 12.5 }}>
+                          {formatRelativeTime(journey.lastCheckedAt)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="db-journey-mobile-actions">
+                      {renderActions(journey)}
+                    </div>
+                  </article>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
-      )}
+            </div>
+          </>
+        )}
+      </div>
     </section>
   );
 }
