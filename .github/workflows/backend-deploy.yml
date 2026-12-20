@@ -59,10 +59,79 @@ jobs:
           echo "IMAGE_URI=$IMAGE_URI" >> "$GITHUB_ENV"
 
       - name: Update ECS Express Mode service
+        env:
+          SERVICE_ARN: arn:aws:ecs:ap-southeast-2:158868409985:service/default/fog-mode-api
+          AWS_REGION: ap-southeast-2
         run: |
+          set -euo pipefail
+          CURRENT_FILE="$RUNNER_TEMP/current-primary-container.json"
+          UPDATED_FILE="$RUNNER_TEMP/primary-container.json"
+
+          aws ecs describe-express-gateway-service \
+            --service-arn "$SERVICE_ARN" \
+            --region "$AWS_REGION" \
+            --query "service.activeConfigurations[0].primaryContainer" \
+            --output json > "$CURRENT_FILE"
+
+          CURRENT_FILE="$CURRENT_FILE" UPDATED_FILE="$UPDATED_FILE" node <<'EOF'
+          const fs = require("node:fs");
+
+          const current = JSON.parse(fs.readFileSync(process.env.CURRENT_FILE, "utf8"));
+          if (!current || typeof current !== "object") {
+            throw new Error("Failed to read current ECS primaryContainer configuration");
+          }
+
+          if (!current.awsLogsConfiguration?.logGroup || !current.awsLogsConfiguration?.logStreamPrefix) {
+            throw new Error("Current ECS primaryContainer is missing awsLogsConfiguration");
+          }
+
+          const envList = Array.isArray(current.environment) ? current.environment : [];
+          const envMap = new Map(envList.map((entry) => [entry.name, entry.value]));
+          const requiredEnvChecks = [
+            ["SNS_TOPIC_ARN", (val) => typeof val === "string" && val.length > 0],
+            ["NOTIFICATION_PROVIDER", (val) => val === "sns"],
+            ["MONITORING_ENABLED", (val) => val === "false"],
+            ["MONITORING_SCHEDULER_MODE", (val) => val === "external"],
+          ];
+          for (const [key, isValid] of requiredEnvChecks) {
+            if (!isValid(envMap.get(key))) {
+              throw new Error(`Current ECS primaryContainer is missing or has unexpected ${key}`);
+            }
+          }
+
+          const secretsList = Array.isArray(current.secrets) ? current.secrets : [];
+          const railcoreSecret = secretsList.find(
+            (entry) => entry.name === "RAILCORE_KEY" && typeof entry.valueFrom === "string" && entry.valueFrom.length > 0
+          );
+          if (!railcoreSecret) {
+            throw new Error("Current ECS primaryContainer is missing RAILCORE_KEY secret mapping");
+          }
+
+          const imageUri = process.env.IMAGE_URI;
+          if (!imageUri) {
+            throw new Error("IMAGE_URI environment variable is required");
+          }
+
+          const updated = {
+            ...current,
+            image: imageUri,
+            containerPort: 3000,
+          };
+          if (Array.isArray(updated.command) && updated.command.length === 0) {
+            delete updated.command;
+          }
+
+          fs.writeFileSync(process.env.UPDATED_FILE, JSON.stringify(updated, null, 2));
+          console.log(
+            `Prepared ECS primaryContainer update (env vars: ${envList.map((e) => e.name).sort().join(", ")}; secrets: ${secretsList.map((s) => s.name).sort().join(", ")})`
+          );
+          EOF
+
           aws ecs update-express-gateway-service \
-            --service-arn arn:aws:ecs:ap-southeast-2:158868409985:service/default/fog-mode-api \
-            --primary-container "{\"image\":\"$IMAGE_URI\",\"containerPort\":3000}" \
+            --service-arn "$SERVICE_ARN" \
+            --primary-container "file://$UPDATED_FILE" \
             --monitor-resources DEPLOYMENT \
             --monitor-mode TEXT-ONLY \
-            --region ap-southeast-2
+            --region "$AWS_REGION"
+
+          rm -f "$CURRENT_FILE" "$UPDATED_FILE"
