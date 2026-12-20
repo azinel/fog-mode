@@ -10,6 +10,7 @@ import {
 import { ConnectionTimeline } from "../journeys/ConnectionTimeline.jsx";
 import { RiskBadge } from "../ui/RiskBadge.jsx";
 import { StateNotice } from "../ui/StateNotice.jsx";
+import { SubscriptionBadge } from "../ui/SubscriptionBadge.jsx";
 import { TimingBasisBadge } from "../ui/TimingBasisBadge.jsx";
 
 async function fetchTrainWithFallback(client, trainNumber) {
@@ -62,6 +63,8 @@ export function JourneyDetailView({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [syncingSub, setSyncingSub] = useState(false);
+  const [subNotice, setSubNotice] = useState(null);
 
   const loadDetails = useCallback(async () => {
     setLoading(true);
@@ -136,6 +139,31 @@ export function JourneyDetailView({
     );
   }
 
+  async function handleSyncSubscription() {
+    if (!journey) return;
+    setSyncingSub(true);
+    setSubNotice(null);
+    try {
+      const updated = await client.syncJourneySubscription(journey.id);
+      setJourney((prev) => (prev ? { ...prev, ...updated } : updated));
+      if (updated.notificationSubscriptionStatus === "CONFIRMED") {
+        setSubNotice("Email subscription confirmed. Alerts are filtered to this journey.");
+      } else if (updated.notificationSubscriptionStatus === "PENDING_CONFIRMATION") {
+        setSubNotice(
+          "Still waiting for confirmation. Open the confirmation email from AWS SNS and click the link."
+        );
+      } else {
+        setSubNotice(
+          updated.notificationSubscriptionError || "Unable to verify subscription status."
+        );
+      }
+    } catch (err) {
+      setSubNotice(err?.message || "Failed to check subscription status.");
+    } finally {
+      setSyncingSub(false);
+    }
+  }
+
   const inboundTrain = inboundResult.data;
   const outboundTrain = outboundResult.data;
   const assessment = journey.riskAssessment || journey.latestRiskAssessment;
@@ -194,6 +222,10 @@ export function JourneyDetailView({
                   {journey.monitoringStatus}
                 </span>
                 <RiskBadge risk={risk} />
+                <SubscriptionBadge
+                  status={journey.notificationSubscriptionStatus}
+                  passengerEmail={journey.passengerEmail}
+                />
               </div>
             </div>
           </div>
@@ -248,6 +280,87 @@ export function JourneyDetailView({
               </button>
             )}
           </div>
+        </div>
+      </section>
+
+      {/* Email Alert Subscription Panel */}
+      <section className="db-panel" aria-label="Email alert subscription">
+        <div className="db-panel-header">
+          <div className="db-panel-title-wrap">
+            <h2 className="db-panel-title">Email Alert Subscription</h2>
+            <p className="db-panel-subtitle">
+              Journey-specific Amazon SNS email delivery filtered by journey ID.
+            </p>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <SubscriptionBadge
+              status={journey.notificationSubscriptionStatus}
+              passengerEmail={journey.passengerEmail}
+            />
+            {journey.passengerEmail ? (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={handleSyncSubscription}
+                disabled={syncingSub}
+              >
+                {syncingSub
+                  ? "Checking..."
+                  : journey.notificationSubscriptionStatus === "FAILED"
+                    ? "Retry Subscription"
+                    : "Check Status"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => onEditJourney(journey)}
+              >
+                Add Email
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="db-panel-body db-stack-sm">
+          {journey.passengerEmail ? (
+            <>
+              <div className="db-kv">
+                <span className="db-kv-label">Passenger Email</span>
+                <span className="db-kv-value mono">{journey.passengerEmail}</span>
+              </div>
+              {journey.notificationSubscriptionStatus === "PENDING_CONFIRMATION" && (
+                <div className="db-inline-note">
+                  AWS SNS sent a confirmation email to{" "}
+                  <strong>{journey.passengerEmail}</strong>. You must click the
+                  confirmation link in your inbox before Fog Mode can deliver alerts
+                  for this journey.
+                </div>
+              )}
+              {journey.notificationSubscriptionStatus === "CONFIRMED" && (
+                <p style={{ margin: 0, fontSize: 12.5, color: "var(--db-text-secondary)" }}>
+                  Confirmed on Amazon SNS. Only alerts matching journey{" "}
+                  <span className="mono">{journey.id}</span> are routed to this email address.
+                </p>
+              )}
+              {journey.notificationSubscriptionStatus === "FAILED" && (
+                <div className="field-error">
+                  {journey.notificationSubscriptionError ||
+                    "Failed to subscribe this email address with Amazon SNS."}
+                </div>
+              )}
+            </>
+          ) : (
+            <p style={{ margin: 0, fontSize: 13, color: "var(--db-text-secondary)" }}>
+              No passenger email is attached to this journey yet. Click{" "}
+              <strong>Add Email</strong> (or Edit Journey) to subscribe and receive
+              journey-specific risk transition alerts.
+            </p>
+          )}
+          {subNotice && (
+            <p style={{ margin: 0, fontSize: 12.5, color: "var(--db-text-secondary)" }}>
+              {subNotice}
+            </p>
+          )}
         </div>
       </section>
 

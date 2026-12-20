@@ -320,6 +320,7 @@ test("AWS SNS adapter sends real PublishCommand with sanitized payload and Dynam
   assert.equal("phoneNumber" in parsedMessage, false);
   assert.equal("email" in parsedMessage, false);
   assert.deepEqual(sentSnsCommands[0].input.MessageAttributes, {
+    journeyId: { DataType: "String", StringValue: "11111111-1111-4111-8111-111111111111" },
     notificationType: { DataType: "String", StringValue: "CONNECTION_MISSED" },
     riskLevel: { DataType: "String", StringValue: "MISSED" },
   });
@@ -507,6 +508,7 @@ test("Notification HTTP APIs list, inspect, retry failed notifications, and prev
           interchangeStationCode: "RTM",
           minimumTransferMinutes: 10,
           journeyDate: "2026-12-18",
+          passengerEmail: "passenger@example.com",
         }),
       });
       const journeyId = (await createRes.json()).data.id;

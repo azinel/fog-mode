@@ -96,12 +96,132 @@ export function createNotificationService({
   monitoringEventRepository,
   journeyRepository,
   deliveryAdapter,
+  subscriptionService = null,
   logger,
   maxRetries = 2,
   retryDelayMs = 50,
 }) {
-  async function deliverWithRetries(initialNotification) {
+  async function checkSubscriptionReadiness(journey) {
+    if (deliveryAdapter?.name !== "sns") {
+      return { ready: true, journey };
+    }
+
+    if (!journey?.passengerEmail) {
+      return {
+        ready: false,
+        status: "FAILED",
+        error: "Passenger email is not configured for this journey",
+        journey,
+      };
+    }
+
+    let currentJourney = journey;
+
+    if (
+      currentJourney.notificationSubscriptionStatus !== "CONFIRMED" &&
+      subscriptionService
+    ) {
+      const subState = await subscriptionService.syncSubscriptionForJourney(
+        currentJourney
+      );
+
+      const changed =
+        subState.status !== currentJourney.notificationSubscriptionStatus ||
+        (subState.subscriptionArn ?? null) !==
+          (currentJourney.notificationSubscriptionArn ?? null) ||
+        (subState.error ?? null) !==
+          (currentJourney.notificationSubscriptionError ?? null);
+
+      if (changed && journeyRepository && typeof journeyRepository.update === "function") {
+        try {
+          currentJourney = await journeyRepository.update(currentJourney.id, {
+            notificationSubscriptionArn: subState.subscriptionArn ?? null,
+            notificationSubscriptionStatus: subState.status ?? null,
+            notificationSubscriptionError: subState.error ?? null,
+            notificationSubscriptionUpdatedAt:
+              subState.updatedAt ?? new Date().toISOString(),
+          });
+        } catch {
+          currentJourney = {
+            ...currentJourney,
+            notificationSubscriptionArn: subState.subscriptionArn ?? null,
+            notificationSubscriptionStatus: subState.status ?? null,
+            notificationSubscriptionError: subState.error ?? null,
+          };
+        }
+      }
+    }
+
+    if (currentJourney.notificationSubscriptionStatus === "CONFIRMED") {
+      return { ready: true, journey: currentJourney };
+    }
+
+    if (currentJourney.notificationSubscriptionStatus === "PENDING_CONFIRMATION") {
+      return {
+        ready: false,
+        status: "PENDING",
+        error: "Awaiting passenger email subscription confirmation",
+        journey: currentJourney,
+      };
+    }
+
+    return {
+      ready: false,
+      status: "FAILED",
+      error:
+        currentJourney.notificationSubscriptionError ||
+        "Passenger email subscription is not active",
+      journey: currentJourney,
+    };
+  }
+
+  async function deliverWithRetries(initialNotification, providedJourney = null) {
     let current = initialNotification;
+
+    if (deliveryAdapter?.name === "sns") {
+      const journey =
+        providedJourney ||
+        (journeyRepository ? await journeyRepository.findById(current.journeyId) : null);
+
+      if (!journey) {
+        const now = new Date().toISOString();
+        return notificationRepository.update(
+          current.id,
+          {
+            status: "FAILED",
+            lastError: "Journey not found for notification delivery",
+            updatedAt: now,
+          },
+          current.version !== undefined
+            ? { expectedVersion: current.version }
+            : undefined
+        );
+      }
+
+      const readiness = await checkSubscriptionReadiness(journey);
+      if (!readiness.ready) {
+        const now = new Date().toISOString();
+        logger?.info("Notification held because email subscription is not confirmed", {
+          notificationId: current.id,
+          journeyId: current.journeyId,
+          status: readiness.status,
+          subscriptionStatus: readiness.journey?.notificationSubscriptionStatus || null,
+        });
+
+        return notificationRepository.update(
+          current.id,
+          {
+            status: readiness.status,
+            lastError: readiness.error,
+            updatedAt: now,
+          },
+          current.version !== undefined
+            ? { expectedVersion: current.version }
+            : undefined
+        );
+      }
+    }
+
     const totalAttemptsAllowed = 1 + maxRetries;
     let attemptInRun = 0;
 
@@ -240,7 +360,7 @@ export function createNotificationService({
       };
     }
 
-    const delivered = await deliverWithRetries(creation.notification);
+    const delivered = await deliverWithRetries(creation.notification, journey);
     return {
       skipped: false,
       duplicate: false,

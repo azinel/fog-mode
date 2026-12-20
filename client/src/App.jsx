@@ -152,11 +152,37 @@ export function App({ client = apiClient }) {
 
   async function handleSaveJourney(payload) {
     if (editingJourney) {
-      await client.updateJourney(editingJourney.id, payload);
-      setActionNotice("Journey updated.");
+      const updated = await client.updateJourney(editingJourney.id, payload);
+      if (
+        payload.passengerEmail &&
+        updated?.notificationSubscriptionStatus === "PENDING_CONFIRMATION"
+      ) {
+        setActionNotice(
+          "Journey updated. AWS SNS sends a confirmation email — please confirm your subscription before receiving alerts."
+        );
+      } else if (
+        payload.passengerEmail &&
+        updated?.notificationSubscriptionStatus === "FAILED"
+      ) {
+        setActionNotice(
+          `Journey updated, but email subscription failed (${updated.notificationSubscriptionError || "SNS error"}).`
+        );
+      } else {
+        setActionNotice("Journey updated.");
+      }
     } else {
-      await client.createJourney(payload);
-      setActionNotice("Journey added to monitoring.");
+      const created = await client.createJourney(payload);
+      if (created?.notificationSubscriptionStatus === "PENDING_CONFIRMATION") {
+        setActionNotice(
+          "Journey added. AWS SNS sends a confirmation email to your inbox — confirm the link before alerts can be delivered."
+        );
+      } else if (created?.notificationSubscriptionStatus === "FAILED") {
+        setActionNotice(
+          `Journey added, but email subscription failed (${created.notificationSubscriptionError || "SNS error"}). Open Journey Details to retry.`
+        );
+      } else {
+        setActionNotice("Journey added to monitoring.");
+      }
     }
     await refreshAll();
   }

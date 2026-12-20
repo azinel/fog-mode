@@ -25,6 +25,39 @@ export function getRiskMeta(risk) {
   return RISK_META[risk] || RISK_META.UNKNOWN;
 }
 
+export const SUBSCRIPTION_STATUS_META = Object.freeze({
+  CONFIRMED: {
+    label: "Confirmed",
+    tone: "safe",
+    description: "Email subscription confirmed; alerts filtered to this journey.",
+  },
+  PENDING_CONFIRMATION: {
+    label: "Pending Confirmation",
+    tone: "at_risk",
+    description:
+      "AWS SNS sent a confirmation email. Confirm the link in your inbox before alerts can be delivered.",
+  },
+  FAILED: {
+    label: "Failed",
+    tone: "missed",
+    description: "Unable to subscribe this email address with AWS SNS.",
+  },
+  NOT_CONFIGURED: {
+    label: "No Email",
+    tone: "unknown",
+    description: "Add a passenger email via Edit Journey to receive alerts.",
+  },
+});
+
+export function getSubscriptionStatusMeta(status, passengerEmail) {
+  if (!passengerEmail) {
+    return SUBSCRIPTION_STATUS_META.NOT_CONFIGURED;
+  }
+  return (
+    SUBSCRIPTION_STATUS_META[status] || SUBSCRIPTION_STATUS_META.PENDING_CONFIRMATION
+  );
+}
+
 export const TIMING_TYPE_META = Object.freeze({
   confirmed_live: {
     label: "Confirmed Live",

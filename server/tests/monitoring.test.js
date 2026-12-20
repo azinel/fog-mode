@@ -528,6 +528,7 @@ test("monitoring HTTP endpoints trigger manual cycle, report status, list events
           interchangeStationCode: "RTM",
           minimumTransferMinutes: 10,
           journeyDate: "2026-12-18",
+          passengerEmail: "passenger@example.com",
         }),
       });
       const journeyId = (await createRes.json()).data.id;

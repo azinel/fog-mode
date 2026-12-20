@@ -628,6 +628,9 @@ test("Lambda and ECS publish SNS notifications with retries, receipts, and dupli
     interchangeStationCode: "RTM",
     minimumTransferMinutes: 15,
     journeyDate: "2026-12-20",
+    passengerEmail: "alice@example.com",
+    notificationSubscriptionArn: `${topicArn}:sub-alice`,
+    notificationSubscriptionStatus: "CONFIRMED",
     monitoringStatus: "ACTIVE",
     latestRisk: "SAFE",
     latestRiskAssessment: null,
@@ -648,6 +651,7 @@ test("Lambda and ECS publish SNS notifications with retries, receipts, and dupli
       snsCalls += 1;
       assert.ok(command instanceof PublishCommand);
       assert.equal(command.input.TopicArn, topicArn);
+      assert.equal(command.input.MessageAttributes.journeyId.StringValue, journey.id);
       publishedCommands.push(command);
       if (forcePermanentFailure || snsCalls === 1) {
         const err = new Error(`Transient SNS outage ${secretKey}`);

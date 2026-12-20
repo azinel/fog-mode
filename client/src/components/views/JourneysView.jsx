@@ -5,6 +5,7 @@ import {
 } from "../../utils/formatters.js";
 import { TrainIcon } from "../icons/RailIcons.jsx";
 import { RiskBadge } from "../ui/RiskBadge.jsx";
+import { SubscriptionBadge } from "../ui/SubscriptionBadge.jsx";
 
 export function JourneysView({
   journeys,
@@ -229,6 +230,7 @@ export function JourneysView({
                     <th>Risk</th>
                     <th>Transfer Buffer</th>
                     <th>Monitoring</th>
+                    <th>Email Alerts</th>
                     <th>Last Checked</th>
                     <th>Actions</th>
                   </tr>
@@ -282,6 +284,12 @@ export function JourneysView({
                             <span className="db-monitor-dot" aria-hidden="true" />
                             {journey.monitoringStatus}
                           </span>
+                        </td>
+                        <td>
+                          <SubscriptionBadge
+                            status={journey.notificationSubscriptionStatus}
+                            passengerEmail={journey.passengerEmail}
+                          />
                         </td>
                         <td style={{ color: "var(--db-text-secondary)", fontSize: 12.5 }}>
                           {formatRelativeTime(journey.lastCheckedAt)}
@@ -351,6 +359,18 @@ export function JourneysView({
                         <span className="db-kv-value" style={{ fontSize: 12.5 }}>
                           {formatRelativeTime(journey.lastCheckedAt)}
                         </span>
+                      </div>
+                      <div className="db-kv" style={{ gridColumn: "1 / -1" }}>
+                        <span className="db-kv-label">Email Alerts</span>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
+                          <SubscriptionBadge
+                            status={journey.notificationSubscriptionStatus}
+                            passengerEmail={journey.passengerEmail}
+                          />
+                          {journey.passengerEmail && (
+                            <span className="db-alert-time">{journey.passengerEmail}</span>
+                          )}
+                        </div>
                       </div>
                     </div>
 

@@ -6,6 +6,7 @@ const UUID_REGEX =
 const TRAIN_NUMBER_REGEX = /^\d{4,6}$/;
 const STATION_CODE_REGEX = /^[A-Z0-9]{1,8}$/;
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MONITORING_STATUSES = ["ACTIVE", "PAUSED", "ARCHIVED"];
 
 const idParamsSchema = {
@@ -54,6 +55,14 @@ const createJourneySchema = {
         required: true,
         pattern: DATE_REGEX,
         patternMessage: "journeyDate must be in YYYY-MM-DD format",
+      },
+      passengerEmail: {
+        type: "string",
+        required: true,
+        lowercase: true,
+        maxLength: 254,
+        pattern: EMAIL_REGEX,
+        patternMessage: "passengerEmail must be a valid email address",
       },
       monitoringStatus: {
         type: "string",
@@ -127,6 +136,13 @@ const updateJourneySchema = {
         pattern: DATE_REGEX,
         patternMessage: "journeyDate must be in YYYY-MM-DD format",
       },
+      passengerEmail: {
+        type: "string",
+        lowercase: true,
+        maxLength: 254,
+        pattern: EMAIL_REGEX,
+        patternMessage: "passengerEmail must be a valid email address",
+      },
       monitoringStatus: {
         type: "string",
         uppercase: true,
@@ -140,6 +156,10 @@ const deleteJourneySchema = {
   params: idParamsSchema,
 };
 
+const syncSubscriptionSchema = {
+  params: idParamsSchema,
+};
+
 export function createJourneysRouter(journeysController) {
   const router = Router();
 
@@ -147,6 +167,11 @@ export function createJourneysRouter(journeysController) {
   router.get("/", validateRequest(listJourneysSchema), journeysController.list);
   router.get("/:id", validateRequest(getJourneySchema), journeysController.getById);
   router.patch("/:id", validateRequest(updateJourneySchema), journeysController.update);
+  router.post(
+    "/:id/subscription/sync",
+    validateRequest(syncSubscriptionSchema),
+    journeysController.syncSubscription
+  );
   router.delete("/:id", validateRequest(deleteJourneySchema), journeysController.remove);
 
   return router;

@@ -1,140 +1,150 @@
 /* Isolated Dashboard Styles — strictly scoped under .db- and .app-shell.
- * Uses scoped --db-* tokens so the approved landing page stays untouched
- * while supporting both dark (default) and light themes cleanly.
+ * Restores the rich Winter Railway Midnight blue/navy direction with layered
+ * surface differentiation, high-contrast typography, and dark/light parity
+ * while keeping the approved landing page completely untouched.
  */
 
 .app-shell {
-  /* Dark theme foundation: near-black / charcoal-navy with restrained accents */
-  --db-bg-void: #070a0f;
-  --db-bg-canvas: #0a0e15;
-  --db-bg-sidebar: #0c1018;
-  --db-bg-topbar: rgba(11, 15, 23, 0.88);
-  --db-bg-surface: #111621;
-  --db-bg-surface-elevated: #171e2b;
-  --db-bg-surface-hover: #1d2636;
-  --db-bg-inset: #0b0f17;
-  --db-bg-footer: rgba(7, 10, 15, 0.42);
-  --db-bg-table-head: rgba(255, 255, 255, 0.025);
-  --db-bg-row-hover: rgba(226, 232, 240, 0.035);
-  --db-bg-chip: rgba(226, 232, 240, 0.06);
-  --db-bg-nav-active: rgba(226, 232, 240, 0.075);
+  /* Dark theme: rich layered midnight navy with restrained icy cyan highlights */
+  --db-bg-void: #040913;
+  --db-bg-canvas: #060c18;
+  --db-bg-sidebar: #070e1c;
+  --db-bg-sidebar-gradient: linear-gradient(180deg, rgba(8, 16, 31, 0.98) 0%, rgba(5, 10, 20, 0.99) 100%);
+  --db-bg-topbar: rgba(7, 14, 27, 0.84);
+  --db-bg-surface: #0d182b;
+  --db-bg-surface-gradient: linear-gradient(180deg, rgba(13, 24, 43, 0.96) 0%, rgba(9, 17, 31, 0.98) 100%);
+  --db-bg-surface-elevated: #13223b;
+  --db-bg-surface-elevated-gradient: linear-gradient(180deg, rgba(20, 35, 60, 0.92) 0%, rgba(14, 26, 46, 0.96) 100%);
+  --db-bg-surface-hover: #1b2f50;
+  --db-bg-inset: #070e1b;
+  --db-bg-footer: rgba(5, 11, 21, 0.56);
+  --db-bg-table-head: rgba(7, 14, 27, 0.72);
+  --db-bg-row-hover: rgba(148, 184, 218, 0.055);
+  --db-bg-chip: rgba(148, 184, 218, 0.11);
+  --db-bg-nav-active: linear-gradient(90deg, rgba(56, 189, 248, 0.14) 0%, rgba(14, 116, 144, 0.06) 100%);
 
-  /* Crisp neutral hairlines */
-  --db-border-subtle: rgba(226, 232, 240, 0.085);
-  --db-border-medium: rgba(226, 232, 240, 0.14);
-  --db-border-strong: rgba(226, 232, 240, 0.24);
+  /* Cool blue-slate hairlines with crisp hierarchy */
+  --db-border-subtle: rgba(148, 184, 218, 0.15);
+  --db-border-medium: rgba(148, 184, 218, 0.24);
+  --db-border-strong: rgba(148, 184, 218, 0.36);
 
-  /* High-contrast neutral typography */
-  --db-text-primary: #f8fafc;
-  --db-text-secondary: #bcc7d6;
-  --db-text-muted: #8c99ad;
+  /* High-contrast readable typography (WCAG AA+ on #0d182b and #13223b) */
+  --db-text-primary: #f4f8fc;
+  --db-text-secondary: #bfd0e4;
+  --db-text-muted: #90a8c5;
 
-  /* Restrained cyan — reserved for primary actions, active indicator, focus rings */
+  /* Icy cyan accents — balanced against navy surfaces */
   --db-accent: #67e8f9;
-  --db-accent-bg: rgba(103, 232, 249, 0.09);
-  --db-accent-border: rgba(103, 232, 249, 0.28);
-  --db-btn-primary-bg: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
-  --db-btn-primary-hover: linear-gradient(180deg, #38bdf8 0%, #0ea5e9 100%);
-  --db-btn-primary-border: rgba(125, 211, 252, 0.35);
-  --db-btn-primary-text: #ffffff;
+  --db-accent-soft: #a5f3fc;
+  --db-accent-bg: rgba(56, 189, 248, 0.12);
+  --db-accent-border: rgba(103, 232, 249, 0.32);
+  --db-btn-primary-bg: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+  --db-btn-primary-hover: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 100%);
+  --db-btn-primary-border: rgba(103, 232, 249, 0.45);
+  --db-btn-primary-text: #f8fafc;
 
-  /* Semantic risk tokens (balanced, readable against charcoal-navy) */
+  /* Semantic risk tokens (distinct against blue/navy foundation) */
   --db-safe: #22c55e;
   --db-safe-text: #86efac;
-  --db-safe-bg: rgba(34, 197, 94, 0.1);
-  --db-safe-border: rgba(34, 197, 94, 0.28);
-  --db-safe-wash: rgba(34, 197, 94, 0.04);
+  --db-safe-bg: rgba(34, 197, 94, 0.13);
+  --db-safe-border: rgba(34, 197, 94, 0.34);
+  --db-safe-wash: rgba(34, 197, 94, 0.06);
 
   --db-risk: #f59e0b;
   --db-risk-text: #fcd34d;
-  --db-risk-bg: rgba(245, 158, 11, 0.11);
-  --db-risk-border: rgba(245, 158, 11, 0.32);
-  --db-risk-wash: rgba(245, 158, 11, 0.045);
+  --db-risk-bg: rgba(245, 158, 11, 0.13);
+  --db-risk-border: rgba(245, 158, 11, 0.36);
+  --db-risk-wash: rgba(245, 158, 11, 0.065);
 
   --db-missed: #ef4444;
   --db-missed-text: #fca5a5;
-  --db-missed-bg: rgba(239, 68, 68, 0.11);
-  --db-missed-border: rgba(239, 68, 68, 0.32);
-  --db-missed-wash: rgba(239, 68, 68, 0.05);
+  --db-missed-bg: rgba(239, 68, 68, 0.13);
+  --db-missed-border: rgba(239, 68, 68, 0.36);
+  --db-missed-wash: rgba(239, 68, 68, 0.07);
 
   --db-unknown: #94a3b8;
-  --db-unknown-text: #cbd5e1;
-  --db-unknown-bg: rgba(148, 163, 184, 0.1);
-  --db-unknown-border: rgba(148, 163, 184, 0.24);
+  --db-unknown-text: #d7e1ec;
+  --db-unknown-bg: rgba(148, 163, 184, 0.12);
+  --db-unknown-border: rgba(148, 163, 184, 0.28);
 
-  --db-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.28);
-  --db-shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.65);
+  --db-shadow: 0 1px 0 rgba(148, 184, 218, 0.06) inset, 0 10px 30px rgba(2, 6, 16, 0.45);
+  --db-shadow-modal: 0 24px 60px rgba(2, 6, 16, 0.72);
 
   color-scheme: dark;
   background-color: var(--db-bg-canvas);
-  background-image: radial-gradient(
-    ellipse 70% 35% at 50% -12%,
-    rgba(226, 232, 240, 0.045),
-    transparent 70%
-  );
+  background-image:
+    radial-gradient(ellipse 72% 40% at 62% -10%, rgba(56, 189, 248, 0.11), transparent 68%),
+    radial-gradient(ellipse 52% 36% at 12% 100%, rgba(14, 116, 144, 0.09), transparent 70%),
+    linear-gradient(180deg, #050a14 0%, #070e1b 55%, #050a14 100%);
   color: var(--db-text-primary);
   overflow-x: clip;
   max-width: 100%;
   min-height: 100vh;
 }
 
-/* Light theme token parity for .app-shell */
+/* Light theme token parity: airy icy-blue daylight palette */
 :root[data-theme="light"] .app-shell,
 [data-theme="light"] .app-shell {
-  --db-bg-void: #f1f5f9;
-  --db-bg-canvas: #f8fafc;
+  --db-bg-void: #e8eff8;
+  --db-bg-canvas: #f2f6fc;
   --db-bg-sidebar: #ffffff;
-  --db-bg-topbar: rgba(255, 255, 255, 0.9);
+  --db-bg-sidebar-gradient: linear-gradient(180deg, #ffffff 0%, #f7faff 100%);
+  --db-bg-topbar: rgba(255, 255, 255, 0.88);
   --db-bg-surface: #ffffff;
-  --db-bg-surface-elevated: #f8fafc;
-  --db-bg-surface-hover: #f1f5f9;
-  --db-bg-inset: #f1f5f9;
-  --db-bg-footer: #f8fafc;
-  --db-bg-table-head: #f8fafc;
-  --db-bg-row-hover: rgba(15, 23, 42, 0.03);
-  --db-bg-chip: rgba(15, 23, 42, 0.055);
-  --db-bg-nav-active: rgba(15, 23, 42, 0.06);
+  --db-bg-surface-gradient: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
+  --db-bg-surface-elevated: #f3f7fd;
+  --db-bg-surface-elevated-gradient: linear-gradient(180deg, #f6f9fe 0%, #eff5fc 100%);
+  --db-bg-surface-hover: #e7effa;
+  --db-bg-inset: #f4f7fc;
+  --db-bg-footer: #f5f8fd;
+  --db-bg-table-head: #f3f7fd;
+  --db-bg-row-hover: rgba(14, 65, 128, 0.04);
+  --db-bg-chip: rgba(15, 45, 85, 0.065);
+  --db-bg-nav-active: linear-gradient(90deg, rgba(2, 132, 199, 0.1) 0%, rgba(2, 132, 199, 0.03) 100%);
 
-  --db-border-subtle: rgba(15, 23, 42, 0.09);
-  --db-border-medium: rgba(15, 23, 42, 0.14);
-  --db-border-strong: rgba(15, 23, 42, 0.24);
+  --db-border-subtle: rgba(15, 39, 71, 0.1);
+  --db-border-medium: rgba(15, 39, 71, 0.16);
+  --db-border-strong: rgba(15, 39, 71, 0.28);
 
-  --db-text-primary: #0f172a;
-  --db-text-secondary: #334155;
-  --db-text-muted: #5b6b7f;
+  --db-text-primary: #0b192c;
+  --db-text-secondary: #2c415a;
+  --db-text-muted: #506680;
 
   --db-accent: #0284c7;
-  --db-accent-bg: rgba(2, 132, 199, 0.08);
-  --db-accent-border: rgba(2, 132, 199, 0.26);
-  --db-btn-primary-bg: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
-  --db-btn-primary-hover: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
-  --db-btn-primary-border: rgba(2, 132, 199, 0.4);
+  --db-accent-soft: #0369a1;
+  --db-accent-bg: rgba(2, 132, 199, 0.09);
+  --db-accent-border: rgba(2, 132, 199, 0.28);
+  --db-btn-primary-bg: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  --db-btn-primary-hover: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+  --db-btn-primary-border: rgba(2, 132, 199, 0.42);
   --db-btn-primary-text: #ffffff;
 
   --db-safe-text: #15803d;
-  --db-safe-bg: rgba(22, 163, 74, 0.09);
-  --db-safe-border: rgba(22, 163, 74, 0.28);
-  --db-safe-wash: rgba(22, 163, 74, 0.04);
+  --db-safe-bg: rgba(22, 163, 74, 0.1);
+  --db-safe-border: rgba(22, 163, 74, 0.3);
+  --db-safe-wash: rgba(22, 163, 74, 0.05);
 
   --db-risk-text: #b45309;
   --db-risk-bg: rgba(217, 119, 6, 0.1);
-  --db-risk-border: rgba(217, 119, 6, 0.3);
-  --db-risk-wash: rgba(217, 119, 6, 0.045);
+  --db-risk-border: rgba(217, 119, 6, 0.32);
+  --db-risk-wash: rgba(217, 119, 6, 0.055);
 
   --db-missed-text: #b91c1c;
   --db-missed-bg: rgba(220, 38, 38, 0.09);
-  --db-missed-border: rgba(220, 38, 38, 0.28);
-  --db-missed-wash: rgba(220, 38, 38, 0.04);
+  --db-missed-border: rgba(220, 38, 38, 0.3);
+  --db-missed-wash: rgba(220, 38, 38, 0.045);
 
   --db-unknown-text: #475569;
-  --db-unknown-bg: rgba(100, 116, 139, 0.09);
-  --db-unknown-border: rgba(100, 116, 139, 0.22);
+  --db-unknown-bg: rgba(100, 116, 139, 0.1);
+  --db-unknown-border: rgba(100, 116, 139, 0.25);
 
-  --db-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 6px 20px rgba(15, 23, 42, 0.06);
-  --db-shadow-modal: 0 24px 60px rgba(15, 23, 42, 0.22);
+  --db-shadow: 0 1px 2px rgba(15, 39, 71, 0.05), 0 8px 24px rgba(15, 39, 71, 0.06);
+  --db-shadow-modal: 0 24px 60px rgba(15, 39, 71, 0.22);
 
   color-scheme: light;
-  background-image: none;
+  background-image:
+    radial-gradient(ellipse 65% 35% at 65% -10%, rgba(14, 165, 233, 0.08), transparent 70%),
+    linear-gradient(180deg, #f4f7fc 0%, #eef3fa 100%);
 }
 
 .app-shell button:focus-visible,
@@ -147,7 +157,7 @@
 
 /* Override shared global shell primitives inside dashboard */
 .app-shell .sidebar {
-  background: var(--db-bg-sidebar);
+  background: var(--db-bg-sidebar-gradient);
   border-right: 1px solid var(--db-border-subtle);
   padding: 20px 14px;
 }
@@ -159,10 +169,15 @@
 }
 
 .app-shell .brand-mark {
-  background: var(--db-bg-surface-elevated);
-  border: 1px solid var(--db-border-medium);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(14, 116, 144, 0.14));
+  border: 1px solid var(--db-accent-border);
   color: var(--db-accent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+:root[data-theme="light"] .app-shell .brand-mark,
+[data-theme="light"] .app-shell .brand-mark {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.14), rgba(14, 165, 233, 0.08));
 }
 
 .app-shell .brand-title {
@@ -194,7 +209,7 @@
 
 .app-shell .nav-item.active {
   background: var(--db-bg-nav-active);
-  border-color: var(--db-border-subtle);
+  border-color: var(--db-accent-border);
   color: var(--db-text-primary);
   font-weight: 600;
   box-shadow: inset 2px 0 0 var(--db-accent);
@@ -259,6 +274,10 @@
   color: var(--db-text-primary);
 }
 
+.app-shell .topbar-left > div {
+  min-width: 0;
+}
+
 .app-shell .page-heading {
   font-size: 18px;
   font-weight: 650;
@@ -271,6 +290,7 @@
   font-size: 12.5px;
   color: var(--db-text-secondary);
   margin-top: 2px;
+  overflow-wrap: break-word;
 }
 
 .app-shell .page-content {
@@ -294,7 +314,7 @@
 
 .app-shell .btn:hover:not(:disabled) {
   background: var(--db-bg-surface-hover);
-  border-color: var(--db-border-strong);
+  border-color: var(--db-accent-border);
 }
 
 .app-shell .btn-sm {
@@ -514,6 +534,21 @@
   font-size: 12px;
 }
 
+.db-inline-note {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--db-accent-border);
+  background: var(--db-accent-bg);
+  color: var(--db-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.db-inline-note strong {
+  color: var(--db-text-primary);
+  font-weight: 600;
+}
+
 /* Shared Journey Cards fallback (if used) — guaranteed equal height + pinned footer */
 .app-shell .journey-grid {
   align-items: stretch;
@@ -541,25 +576,35 @@
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.07em;
-  padding: 12px 16px;
+  letter-spacing: 0.05em;
+  padding: 12px 9px;
   border-bottom: 1px solid var(--db-border-subtle);
 }
 
 .app-shell .data-table th:first-child,
 .app-shell .data-table td:first-child {
-  padding-left: 22px;
+  padding-left: 16px;
 }
 
 .app-shell .data-table th:last-child,
 .app-shell .data-table td:last-child {
-  padding-right: 22px;
+  padding-right: 16px;
 }
 
 .app-shell .data-table td {
-  padding: 14px 16px;
+  padding: 13px 9px;
   border-bottom: 1px solid var(--db-border-subtle);
   color: var(--db-text-primary);
+}
+
+.app-shell .data-table .db-route-line {
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+
+.app-shell .data-table td .btn-sm {
+  padding: 5px 8px;
+  font-size: 12px;
 }
 
 .app-shell .data-table tbody tr:last-child td {
@@ -572,8 +617,8 @@
 
 /* Activity Items inside Journey Details */
 .app-shell .activity-item {
-  background: var(--db-bg-surface-elevated);
-  border: 1px solid var(--db-border-subtle);
+  background: var(--db-bg-surface-elevated-gradient);
+  border: 1px solid var(--db-border-medium);
   border-radius: var(--radius-sm);
   padding: 13px 14px;
   gap: 6px;
@@ -690,7 +735,7 @@
   align-items: stretch;
   border-radius: var(--radius-lg);
   border: 1px solid var(--db-border-subtle);
-  background: var(--db-bg-surface);
+  background: var(--db-bg-surface-gradient);
   overflow: hidden;
   box-shadow: var(--db-shadow);
 }
@@ -773,7 +818,7 @@
 .db-panel {
   border-radius: var(--radius-lg);
   border: 1px solid var(--db-border-subtle);
-  background: var(--db-bg-surface);
+  background: var(--db-bg-surface-gradient);
   box-shadow: var(--db-shadow);
   overflow: hidden;
   min-width: 0;
@@ -916,7 +961,7 @@
   color: var(--db-text-secondary);
 }
 
-/* Neutral station chip — eliminates cyan saturation on every row */
+/* Station chip — crisp icy-frost identity matching the landing page */
 .db-station-chip {
   display: inline-flex;
   align-items: center;
@@ -925,9 +970,9 @@
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
-  background: var(--db-bg-chip);
-  border: 1px solid var(--db-border-medium);
-  color: var(--db-text-primary);
+  background: var(--db-accent-bg);
+  border: 1px solid var(--db-accent-border);
+  color: var(--db-accent-soft);
   letter-spacing: 0.02em;
 }
 
@@ -1179,8 +1224,8 @@
 .db-journey-mobile-card {
   padding: 16px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--db-border-subtle);
-  background: var(--db-bg-surface-elevated);
+  border: 1px solid var(--db-border-medium);
+  background: var(--db-bg-surface-elevated-gradient);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1262,7 +1307,7 @@
 .db-assessment-hero {
   border-radius: var(--radius-lg);
   border: 1px solid var(--db-border-medium);
-  background: var(--db-bg-surface);
+  background: var(--db-bg-surface-gradient);
   padding: 24px 26px;
   box-shadow: var(--db-shadow);
   display: grid;
@@ -1275,21 +1320,21 @@
   border-color: var(--db-safe-border);
   background:
     radial-gradient(ellipse 60% 85% at 0% 0%, var(--db-safe-wash), transparent 65%),
-    var(--db-bg-surface);
+    var(--db-bg-surface-gradient);
 }
 
 .db-assessment-hero.tone-at_risk {
   border-color: var(--db-risk-border);
   background:
     radial-gradient(ellipse 60% 85% at 0% 0%, var(--db-risk-wash), transparent 65%),
-    var(--db-bg-surface);
+    var(--db-bg-surface-gradient);
 }
 
 .db-assessment-hero.tone-missed {
   border-color: var(--db-missed-border);
   background:
     radial-gradient(ellipse 60% 85% at 0% 0%, var(--db-missed-wash), transparent 65%),
-    var(--db-bg-surface);
+    var(--db-bg-surface-gradient);
 }
 
 .db-assessment-kicker {
@@ -1377,10 +1422,10 @@
   line-height: 1.5;
 }
 
-/* Signature Connection Timeline — neutral palette & pinned bottom badges */
+/* Signature Connection Timeline — layered navy cards & crisp icy rail */
 .app-shell .timeline-card {
-  background: var(--db-bg-surface);
-  border: 1px solid var(--db-border-subtle);
+  background: var(--db-bg-surface-gradient);
+  border: 1px solid var(--db-border-medium);
   border-radius: var(--radius-lg);
   padding: 22px;
   box-shadow: var(--db-shadow);
@@ -1392,7 +1437,7 @@
 }
 
 .app-shell .timeline-node {
-  background: var(--db-bg-surface-elevated);
+  background: var(--db-bg-surface-elevated-gradient);
   border: 1px solid var(--db-border-subtle);
   border-radius: var(--radius-md);
   padding: 15px 14px;
@@ -1403,9 +1448,16 @@
 }
 
 .app-shell .timeline-node.interchange {
-  border-color: var(--db-border-strong);
-  background: var(--db-bg-surface-elevated);
-  box-shadow: inset 0 2px 0 var(--db-border-strong);
+  border-color: var(--db-accent-border);
+  background:
+    linear-gradient(180deg, rgba(24, 43, 75, 0.96) 0%, rgba(15, 29, 52, 0.98) 100%);
+  box-shadow: inset 0 2px 0 rgba(103, 232, 249, 0.45);
+}
+
+:root[data-theme="light"] .app-shell .timeline-node.interchange,
+[data-theme="light"] .app-shell .timeline-node.interchange {
+  background: linear-gradient(180deg, #eff6ff 0%, #e6f0fc 100%);
+  box-shadow: inset 0 2px 0 rgba(2, 132, 199, 0.45);
 }
 
 .app-shell .timeline-node-kicker {
@@ -1445,17 +1497,28 @@
   height: 3px;
   background: repeating-linear-gradient(
     90deg,
-    var(--db-border-strong) 0px,
-    var(--db-border-strong) 6px,
-    transparent 6px,
-    transparent 11px
+    rgba(103, 232, 249, 0.5) 0px,
+    rgba(103, 232, 249, 0.5) 6px,
+    rgba(148, 184, 218, 0.16) 6px,
+    rgba(148, 184, 218, 0.16) 11px
   );
 }
 
 .app-shell .rail-train-label {
-  color: var(--db-text-secondary);
+  color: var(--db-accent);
   font-size: 10.5px;
   font-weight: 600;
+}
+
+:root[data-theme="light"] .app-shell .rail-line,
+[data-theme="light"] .app-shell .rail-line {
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(2, 132, 199, 0.5) 0px,
+    rgba(2, 132, 199, 0.5) 6px,
+    rgba(15, 39, 71, 0.14) 6px,
+    rgba(15, 39, 71, 0.14) 11px
+  );
 }
 
 .app-shell .transfer-gate {
@@ -1500,8 +1563,8 @@
   margin-top: auto;
   padding: 14px 16px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--db-border-subtle);
-  background: var(--db-bg-surface-elevated);
+  border: 1px solid var(--db-border-medium);
+  background: var(--db-bg-surface-elevated-gradient);
   font-size: 12.5px;
   color: var(--db-text-secondary);
   display: grid;
@@ -1648,10 +1711,10 @@
     height: 26px;
     background: repeating-linear-gradient(
       180deg,
-      var(--db-border-strong) 0px,
-      var(--db-border-strong) 5px,
-      transparent 5px,
-      transparent 9px
+      rgba(103, 232, 249, 0.5) 0px,
+      rgba(103, 232, 249, 0.5) 5px,
+      rgba(148, 184, 218, 0.16) 5px,
+      rgba(148, 184, 218, 0.16) 9px
     );
   }
 
@@ -1762,31 +1825,15 @@
 }
 
 @media (max-width: 560px) {
+  .app-shell .topbar-status-badge {
+    display: none;
+  }
+
   .db-journeys-mobile {
     grid-template-columns: 1fr;
     padding: 12px;
   }
 
-  .db-summary-strip,
-  .db-notif-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .db-summary-value {
-    font-size: 26px;
-    min-height: 30px;
-  }
-
-  .db-summary-value-text {
-    font-size: 16.5px;
-  }
-
-  .db-notif-stat-value {
-    font-size: 21px;
-  }
-}
-
-@media (max-width: 390px) {
   .db-summary-strip,
   .db-notif-summary {
     grid-template-columns: 1fr;
@@ -1796,6 +1843,19 @@
   .db-notif-stat + .db-notif-stat {
     border-left: none;
     border-top: 1px solid var(--db-border-subtle);
+  }
+
+  .db-summary-value {
+    font-size: 26px;
+    min-height: 30px;
+  }
+
+  .db-summary-value-text {
+    font-size: 18px;
+  }
+
+  .db-notif-stat-value {
+    font-size: 22px;
   }
 }
 

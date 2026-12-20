@@ -32,6 +32,9 @@ function coerceAndValidateField(location, field, rawValue, rule, errors) {
     if (rule.uppercase) {
       value = value.toUpperCase();
     }
+    if (rule.lowercase) {
+      value = value.toLowerCase();
+    }
     if (rule.minLength !== undefined && value.length < rule.minLength) {
       errors.push({
         location,

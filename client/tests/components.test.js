@@ -422,3 +422,41 @@ test("DashboardView differentiates API unavailable from empty journeys and rende
   );
   assert.match(unknownTimelineHtml, /Live timing data is currently unavailable/);
 });
+
+test("SubscriptionBadge displays Pending Confirmation, Confirmed, Failed, and No Email clearly", async () => {
+  const { SubscriptionBadge } = await vite.ssrLoadModule(
+    "/src/components/ui/SubscriptionBadge.jsx"
+  );
+
+  const pendingHtml = renderToStaticMarkup(
+    React.createElement(SubscriptionBadge, {
+      status: "PENDING_CONFIRMATION",
+      passengerEmail: "alice@example.com",
+    })
+  );
+  assert.match(pendingHtml, /Pending Confirmation/);
+
+  const confirmedHtml = renderToStaticMarkup(
+    React.createElement(SubscriptionBadge, {
+      status: "CONFIRMED",
+      passengerEmail: "alice@example.com",
+    })
+  );
+  assert.match(confirmedHtml, /Confirmed/);
+
+  const failedHtml = renderToStaticMarkup(
+    React.createElement(SubscriptionBadge, {
+      status: "FAILED",
+      passengerEmail: "alice@example.com",
+    })
+  );
+  assert.match(failedHtml, /Failed/);
+
+  const missingEmailHtml = renderToStaticMarkup(
+    React.createElement(SubscriptionBadge, {
+      status: null,
+      passengerEmail: null,
+    })
+  );
+  assert.match(missingEmailHtml, /No Email/);
+});

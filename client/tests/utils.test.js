@@ -8,18 +8,33 @@ import {
   getTimingTypeMeta,
 } from "../src/utils/formatters.js";
 
-test("validateJourneyForm validates fields, distinct trains, calendar dates, and uppercases station", () => {
+test("validateJourneyForm validates fields, distinct trains, calendar dates, email, and uppercases station", () => {
   const valid = validateJourneyForm({
     firstTrainNumber: "69188",
     connectingTrainNumber: "12951",
     interchangeStationCode: "rtm",
     journeyDate: "2026-12-18",
     minimumTransferMinutes: "15",
+    passengerEmail: "Passenger@Example.com",
   });
 
   assert.equal(valid.isValid, true);
   assert.equal(valid.normalized.interchangeStationCode, "RTM");
   assert.equal(valid.normalized.minimumTransferMinutes, 15);
+  assert.equal(valid.normalized.passengerEmail, "passenger@example.com");
+
+  const editWithoutEmail = validateJourneyForm(
+    {
+      firstTrainNumber: "69188",
+      connectingTrainNumber: "12951",
+      interchangeStationCode: "RTM",
+      journeyDate: "2026-12-18",
+      minimumTransferMinutes: "15",
+      passengerEmail: "",
+    },
+    { requireEmail: false }
+  );
+  assert.equal(editWithoutEmail.isValid, true);
 
   const invalid = validateJourneyForm({
     firstTrainNumber: "69188",
@@ -27,6 +42,7 @@ test("validateJourneyForm validates fields, distinct trains, calendar dates, and
     interchangeStationCode: "TOO_LONG_CODE",
     journeyDate: "2026-02-30",
     minimumTransferMinutes: -3,
+    passengerEmail: "not-an-email",
   });
 
   assert.equal(invalid.isValid, false);
@@ -34,6 +50,7 @@ test("validateJourneyForm validates fields, distinct trains, calendar dates, and
   assert.ok(invalid.errors.interchangeStationCode);
   assert.ok(invalid.errors.journeyDate);
   assert.ok(invalid.errors.minimumTransferMinutes);
+  assert.ok(invalid.errors.passengerEmail);
 });
 
 test("getTimingTypeMeta distinguishes scheduled, estimated, predicted, confirmed_live, and unknown", () => {

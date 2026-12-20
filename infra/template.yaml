@@ -258,14 +258,21 @@ Resources:
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
-          - Sid: PublishFogModeAlerts
+          - Sid: PublishAndFilterFogModeAlerts
             Effect: Allow
             Action:
               - sns:Publish
+              - sns:ListSubscriptionsByTopic
+              - sns:SetSubscriptionAttributes
             Resource: !If
               - UseExistingSnsTopic
               - !Ref SnsTopicArn
               - !Ref MonitoringAlertsTopic
+          - Sid: ReadSubscriptionConfirmationAttributes
+            Effect: Allow
+            Action:
+              - sns:GetSubscriptionAttributes
+            Resource: "*"
 
   EcsTaskSnsPublishPolicy:
     Type: AWS::IAM::Policy
@@ -277,14 +284,23 @@ Resources:
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
-          - Sid: PublishFogModeAlertsFromEcs
+          - Sid: ManageFogModeAlertSubscriptionsAndPublish
             Effect: Allow
             Action:
               - sns:Publish
+              - sns:Subscribe
+              - sns:Unsubscribe
+              - sns:ListSubscriptionsByTopic
+              - sns:SetSubscriptionAttributes
             Resource: !If
               - UseExistingSnsTopic
               - !Ref SnsTopicArn
               - !Ref MonitoringAlertsTopic
+          - Sid: ReadSubscriptionConfirmationAttributesFromEcs
+            Effect: Allow
+            Action:
+              - sns:GetSubscriptionAttributes
+            Resource: "*"
 
   MonitoringFunction:
     Type: AWS::Serverless::Function
@@ -313,7 +329,7 @@ Resources:
           JOURNEY_STORAGE_DRIVER: dynamodb
           DYNAMODB_TABLE_NAME: !Ref DynamoDBTableName
           RAILCORE_BASE_URL: !Ref RailcoreBaseUrl
-          RAILCORE_KEY: !Sub "{{resolve:secretsmanager:${RailcoreSecretId}}}"
+          RAILCORE_KEY: !Sub "{{resolve:secretsmanager:${RailcoreSecretId}:SecretString:RAILCORE_KEY}}"
           RAILCORE_TIMEOUT_MS: !Ref RailcoreTimeoutMs
           MONITORING_ENABLED: "false"
           MONITORING_SCHEDULER_MODE: external

@@ -11,8 +11,17 @@ const UPDATABLE_FIELDS = [
   "interchangeStationCode",
   "minimumTransferMinutes",
   "journeyDate",
+  "passengerEmail",
   "monitoringStatus",
 ];
+
+function normalizeEmail(email) {
+  if (typeof email !== "string") {
+    return null;
+  }
+  const trimmed = email.trim().toLowerCase();
+  return trimmed || null;
+}
 
 function assertValidCalendarDate(dateStr, location = "body") {
   if (typeof dateStr !== "string" || !CALENDAR_DATE_REGEX.test(dateStr)) {
@@ -98,7 +107,41 @@ export function createJourneyService({
   journeyRepository,
   railcoreService,
   connectionRiskService,
+  subscriptionService = null,
 }) {
+  async function propagateConfirmedToSiblings(sourceJourney, subState) {
+    if (
+      subState?.status !== "CONFIRMED" ||
+      !sourceJourney?.passengerEmail ||
+      typeof journeyRepository.findAll !== "function"
+    ) {
+      return;
+    }
+
+    const email = normalizeEmail(sourceJourney.passengerEmail);
+    try {
+      const all = await journeyRepository.findAll();
+      for (const sibling of all) {
+        if (
+          sibling.id !== sourceJourney.id &&
+          sibling.monitoringStatus !== "ARCHIVED" &&
+          normalizeEmail(sibling.passengerEmail) === email &&
+          sibling.notificationSubscriptionStatus !== "CONFIRMED"
+        ) {
+          await journeyRepository
+            .update(sibling.id, {
+              notificationSubscriptionArn: subState.subscriptionArn,
+              notificationSubscriptionStatus: "CONFIRMED",
+              notificationSubscriptionError: null,
+              notificationSubscriptionUpdatedAt: subState.updatedAt,
+            })
+            .catch(() => {});
+        }
+      }
+    } catch {
+      // Best-effort sibling status propagation
+    }
+  }
   async function assessJourneyRisk(
     journey,
     { railcoreClient = railcoreService, throwOnUpstreamError = false } = {}
@@ -246,6 +289,7 @@ export function createJourneyService({
       }
 
       const now = new Date().toISOString();
+      const passengerEmail = normalizeEmail(input.passengerEmail);
       const journey = {
         id: crypto.randomUUID(),
         firstTrainNumber: input.firstTrainNumber,
@@ -253,6 +297,11 @@ export function createJourneyService({
         interchangeStationCode: input.interchangeStationCode,
         minimumTransferMinutes: input.minimumTransferMinutes ?? 10,
         journeyDate: input.journeyDate,
+        passengerEmail,
+        notificationSubscriptionArn: null,
+        notificationSubscriptionStatus: passengerEmail ? "PENDING_CONFIRMATION" : null,
+        notificationSubscriptionError: null,
+        notificationSubscriptionUpdatedAt: passengerEmail ? now : null,
         monitoringStatus,
         latestRisk: null,
         latestRiskAssessment: null,
@@ -264,7 +313,26 @@ export function createJourneyService({
         updatedAt: now,
       };
 
-      return journeyRepository.create(journey);
+      const created = await journeyRepository.create(journey);
+
+      if (passengerEmail && subscriptionService) {
+        const subState = await subscriptionService.ensureSubscriptionForJourney(created);
+        const withSub = await journeyRepository.update(
+          created.id,
+          {
+            notificationSubscriptionArn: subState.subscriptionArn ?? null,
+            notificationSubscriptionStatus: subState.status ?? null,
+            notificationSubscriptionError: subState.error ?? null,
+            notificationSubscriptionUpdatedAt: subState.updatedAt ?? new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          },
+          created.version !== undefined ? { expectedVersion: created.version } : undefined
+        );
+        await propagateConfirmedToSiblings(withSub, subState);
+        return withSub;
+      }
+
+      return created;
     },
 
     async listJourneys(filters = {}) {
@@ -340,20 +408,126 @@ export function createJourneyService({
         }
       }
 
-      return journeyRepository.update(
+      const nextUpdates = { ...updates };
+      if (updates.passengerEmail !== undefined) {
+        nextUpdates.passengerEmail = normalizeEmail(updates.passengerEmail);
+      }
+
+      const emailChanged =
+        nextUpdates.passengerEmail !== undefined &&
+        nextUpdates.passengerEmail !== normalizeEmail(existing.passengerEmail);
+      const shouldRetrySub =
+        !emailChanged &&
+        nextUpdates.passengerEmail &&
+        existing.notificationSubscriptionStatus === "FAILED";
+
+      const updated = await journeyRepository.update(
         id,
         {
-          ...updates,
+          ...nextUpdates,
+          ...(emailChanged
+            ? {
+                notificationSubscriptionArn: null,
+                notificationSubscriptionStatus: nextUpdates.passengerEmail
+                  ? "PENDING_CONFIRMATION"
+                  : null,
+                notificationSubscriptionError: null,
+                notificationSubscriptionUpdatedAt: new Date().toISOString(),
+              }
+            : {}),
           updatedAt: new Date().toISOString(),
         },
         existing.version !== undefined
           ? { expectedVersion: existing.version }
           : undefined
       );
+
+      if (subscriptionService && (emailChanged || shouldRetrySub)) {
+        if (emailChanged && existing.passengerEmail) {
+          await subscriptionService.removeJourneyFromSubscription(existing);
+        }
+
+        if (updated.passengerEmail) {
+          const subState = await subscriptionService.ensureSubscriptionForJourney(updated);
+          const withSub = await journeyRepository.update(
+            updated.id,
+            {
+              notificationSubscriptionArn: subState.subscriptionArn ?? null,
+              notificationSubscriptionStatus: subState.status ?? null,
+              notificationSubscriptionError: subState.error ?? null,
+              notificationSubscriptionUpdatedAt:
+                subState.updatedAt ?? new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+            },
+            updated.version !== undefined ? { expectedVersion: updated.version } : undefined
+          );
+          await propagateConfirmedToSiblings(withSub, subState);
+          return withSub;
+        }
+      }
+
+      if (
+        subscriptionService &&
+        updated.passengerEmail &&
+        existing.monitoringStatus !== updated.monitoringStatus &&
+        updated.monitoringStatus === "ARCHIVED"
+      ) {
+        await subscriptionService.removeJourneyFromSubscription(updated);
+      }
+
+      return updated;
+    },
+
+    async syncJourneySubscription(id) {
+      const existing = await journeyRepository.findById(id);
+      if (!existing) {
+        throw new NotFoundError(`Journey not found: ${id}`);
+      }
+
+      if (!existing.passengerEmail) {
+        throw new ValidationError("Request validation failed", [
+          {
+            location: "body",
+            field: "passengerEmail",
+            message: "Add a passenger email address to this journey first",
+          },
+        ]);
+      }
+
+      if (!subscriptionService) {
+        return existing;
+      }
+
+      // If previous attempt failed or never started, allow re-subscribing; otherwise check status & apply filter policy
+      const subState =
+        existing.notificationSubscriptionStatus === "FAILED" ||
+        !existing.notificationSubscriptionStatus
+          ? await subscriptionService.ensureSubscriptionForJourney(existing)
+          : await subscriptionService.syncSubscriptionForJourney(existing);
+
+      const updated = await journeyRepository.update(
+        existing.id,
+        {
+          notificationSubscriptionArn: subState.subscriptionArn ?? null,
+          notificationSubscriptionStatus: subState.status ?? null,
+          notificationSubscriptionError: subState.error ?? null,
+          notificationSubscriptionUpdatedAt:
+            subState.updatedAt ?? new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+        existing.version !== undefined ? { expectedVersion: existing.version } : undefined
+      );
+
+      await propagateConfirmedToSiblings(updated, subState);
+      return updated;
     },
 
     async deleteJourney(id) {
+      const existing = await journeyRepository.findById(id);
       await journeyRepository.delete(id);
+      if (existing?.passengerEmail && subscriptionService) {
+        await subscriptionService.removeJourneyFromSubscription(existing);
+      }
       return { deleted: true, id };
     },
 

@@ -15,6 +15,7 @@ import { createNotificationRepository } from "./repositories/notification.reposi
 import { createDynamoDocClient } from "./repositories/dynamoClient.js";
 import { createNotificationAdapter } from "./notifications/notification.adapter.js";
 import { createSnsClient } from "./notifications/snsClient.js";
+import { createSubscriptionService } from "./notifications/snsSubscription.service.js";
 import { createJourneyService } from "./services/journey.service.js";
 import { createNotificationService } from "./services/notification.service.js";
 import { createMonitoringService } from "./services/monitoring.service.js";
@@ -65,12 +66,27 @@ export function createApp({ config, logger, services = {} }) {
       logger: appLogger,
       docClient: dynamoDocClient,
     });
+  const snsClient =
+    services.snsClient ||
+    (config.notificationProvider === "sns"
+      ? createSnsClient({ config })
+      : undefined);
+  const subscriptionService =
+    services.subscriptionService !== undefined
+      ? services.subscriptionService
+      : createSubscriptionService({
+          config,
+          snsClient,
+          journeyRepository,
+          logger: appLogger,
+        });
   const journeyService =
     services.journeyService ||
     createJourneyService({
       journeyRepository,
       railcoreService,
       connectionRiskService: riskService,
+      subscriptionService,
     });
   const monitoringEventRepository =
     services.monitoringEventRepository ||
@@ -94,11 +110,6 @@ export function createApp({ config, logger, services = {} }) {
       logger: appLogger,
       docClient: dynamoDocClient,
     });
-  const snsClient =
-    services.snsClient ||
-    (config.notificationProvider === "sns" && !services.notificationAdapter
-      ? createSnsClient({ config })
-      : undefined);
   const notificationAdapter =
     services.notificationAdapter ||
     createNotificationAdapter({
@@ -113,6 +124,7 @@ export function createApp({ config, logger, services = {} }) {
       monitoringEventRepository,
       journeyRepository,
       deliveryAdapter: notificationAdapter,
+      subscriptionService,
       logger: appLogger,
       maxRetries: config.notificationMaxRetries,
       retryDelayMs: config.notificationRetryDelayMs,

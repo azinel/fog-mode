@@ -25,6 +25,12 @@ export function createJourneysController(journeyService) {
       res.status(200).json({ data: journey });
     }),
 
+    syncSubscription: asyncHandler(async (req, res) => {
+      const { id } = req.validated.params;
+      const journey = await journeyService.syncJourneySubscription(id);
+      res.status(200).json({ data: journey });
+    }),
+
     remove: asyncHandler(async (req, res) => {
       const { id } = req.validated.params;
       const result = await journeyService.deleteJourney(id);

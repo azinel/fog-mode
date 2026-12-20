@@ -216,6 +216,7 @@ test("Journey CRUD endpoints create, list, filter, update, delete, and prevent d
           interchangeStationCode: "rtm",
           minimumTransferMinutes: 15,
           journeyDate: "2026-12-18",
+          passengerEmail: "Passenger@Example.com",
         }),
       });
       const createBody = await createRes.json();
@@ -223,6 +224,8 @@ test("Journey CRUD endpoints create, list, filter, update, delete, and prevent d
       const created = createBody.data;
       assert.ok(created.id);
       assert.equal(created.interchangeStationCode, "RTM");
+      assert.equal(created.passengerEmail, "passenger@example.com");
+      assert.equal(created.notificationSubscriptionStatus, "PENDING_CONFIRMATION");
       assert.equal(created.monitoringStatus, "ACTIVE");
       assert.equal(created.minimumTransferMinutes, 15);
       assert.ok(created.createdAt);
@@ -241,6 +244,7 @@ test("Journey CRUD endpoints create, list, filter, update, delete, and prevent d
           connectingTrainNumber: "12951",
           interchangeStationCode: "RTM",
           journeyDate: "2026-12-18",
+          passengerEmail: "passenger@example.com",
         }),
       });
       const dupBody = await dupRes.json();
@@ -366,6 +370,7 @@ test("Journey endpoints validate fields, invalid IDs, calendar dates, and empty 
           connectingTrainNumber: "12951",
           interchangeStationCode: "RTM",
           journeyDate: "2026-12-18",
+          passengerEmail: "passenger@example.com",
         }),
       });
       const { id } = (await createRes.json()).data;
@@ -438,6 +443,7 @@ test("GET /api/v1/journeys/:id?includeRisk=true integrates with RailCore and con
           interchangeStationCode: "RTM",
           minimumTransferMinutes: 15,
           journeyDate: "2026-12-18",
+          passengerEmail: "passenger@example.com",
         }),
       });
       const { id } = (await createRes.json()).data;

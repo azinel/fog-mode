@@ -1,6 +1,7 @@
 const TRAIN_REGEX = /^\d{4,6}$/;
 const STATION_REGEX = /^[A-Z0-9]{1,8}$/;
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function isValidCalendarDate(dateStr) {
   if (!DATE_REGEX.test(dateStr)) {
@@ -18,7 +19,7 @@ function isValidCalendarDate(dateStr) {
 /**
  * Validates journey creation/update form fields matching backend rules.
  */
-export function validateJourneyForm(values) {
+export function validateJourneyForm(values, { requireEmail = true } = {}) {
   const errors = {};
   const first = String(values.firstTrainNumber || "").trim();
   const connecting = String(values.connectingTrainNumber || "").trim();
@@ -26,6 +27,7 @@ export function validateJourneyForm(values) {
     .trim()
     .toUpperCase();
   const date = String(values.journeyDate || "").trim();
+  const email = String(values.passengerEmail || "").trim().toLowerCase();
   const buffer = Number(values.minimumTransferMinutes);
 
   if (!TRAIN_REGEX.test(first)) {
@@ -46,6 +48,15 @@ export function validateJourneyForm(values) {
 
   if (!isValidCalendarDate(date)) {
     errors.journeyDate = "Enter a valid calendar date (YYYY-MM-DD).";
+  }
+
+  if (!email) {
+    if (requireEmail) {
+      errors.passengerEmail =
+        "Enter the passenger email address for journey alerts.";
+    }
+  } else if (email.length > 254 || !EMAIL_REGEX.test(email)) {
+    errors.passengerEmail = "Enter a valid email address (e.g. passenger@example.com).";
   }
 
   if (
@@ -69,6 +80,7 @@ export function validateJourneyForm(values) {
       interchangeStationCode: station,
       journeyDate: date,
       minimumTransferMinutes: buffer,
+      ...(email ? { passengerEmail: email } : {}),
       ...(values.monitoringStatus
         ? { monitoringStatus: String(values.monitoringStatus).toUpperCase() }
         : {}),

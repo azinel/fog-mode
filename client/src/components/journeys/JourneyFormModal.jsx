@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { validateJourneyForm } from "../../utils/journeyValidation.js";
 import { StateNotice } from "../ui/StateNotice.jsx";
+import { SubscriptionBadge } from "../ui/SubscriptionBadge.jsx";
 
 function getTodayDateString() {
   const now = new Date();
@@ -24,6 +25,7 @@ export function JourneyFormModal({
     interchangeStationCode: "",
     journeyDate: getTodayDateString(),
     minimumTransferMinutes: "15",
+    passengerEmail: "",
     monitoringStatus: "ACTIVE",
   });
   const [fieldErrors, setFieldErrors] = useState({});
@@ -41,6 +43,7 @@ export function JourneyFormModal({
         minimumTransferMinutes: String(
           initialJourney.minimumTransferMinutes ?? 10
         ),
+        passengerEmail: initialJourney.passengerEmail || "",
         monitoringStatus: initialJourney.monitoringStatus || "ACTIVE",
       });
     } else {
@@ -50,6 +53,7 @@ export function JourneyFormModal({
         interchangeStationCode: "",
         journeyDate: getTodayDateString(),
         minimumTransferMinutes: "15",
+        passengerEmail: "",
         monitoringStatus: "ACTIVE",
       });
     }
@@ -74,7 +78,9 @@ export function JourneyFormModal({
 
   async function handleSubmit(event) {
     event.preventDefault();
-    const validation = validateJourneyForm(values);
+    const validation = validateJourneyForm(values, {
+      requireEmail: !isEditing,
+    });
     if (!validation.isValid) {
       setFieldErrors(validation.errors);
       return;
@@ -92,6 +98,7 @@ export function JourneyFormModal({
             interchangeStationCode: validation.normalized.interchangeStationCode,
             journeyDate: validation.normalized.journeyDate,
             minimumTransferMinutes: validation.normalized.minimumTransferMinutes,
+            passengerEmail: validation.normalized.passengerEmail,
           };
 
       await onSubmit(payload);
@@ -274,6 +281,47 @@ export function JourneyFormModal({
                 </select>
               </div>
             )}
+
+            <div className="form-field full">
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  flexWrap: "wrap",
+                }}
+              >
+                <label className="form-label" htmlFor="passengerEmail">
+                  Passenger Alert Email{!isEditing ? " *" : ""}
+                </label>
+                {isEditing && (
+                  <SubscriptionBadge
+                    status={initialJourney.notificationSubscriptionStatus}
+                    passengerEmail={initialJourney.passengerEmail}
+                  />
+                )}
+              </div>
+              <input
+                id="passengerEmail"
+                type="email"
+                className="input"
+                placeholder="passenger@example.com"
+                value={values.passengerEmail}
+                onChange={(e) => handleChange("passengerEmail", e.target.value)}
+                disabled={submitting}
+                required={!isEditing}
+                autoComplete="email"
+              />
+              {fieldErrors.passengerEmail && (
+                <span className="field-error">{fieldErrors.passengerEmail}</span>
+              )}
+              <div className="db-inline-note">
+                AWS SNS sends a confirmation email to this address. You must confirm
+                the subscription before receiving alerts for this journey. Alerts are
+                filtered by journey ID so you only receive updates for your own journeys.
+              </div>
+            </div>
           </div>
 
           <div

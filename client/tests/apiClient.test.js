@@ -113,6 +113,7 @@ test("apiClient integrates end-to-end with the Express backend", async () => {
       interchangeStationCode: "RTM",
       journeyDate: "2026-12-18",
       minimumTransferMinutes: 15,
+      passengerEmail: "passenger@example.com",
     });
     assert.equal(created.interchangeStationCode, "RTM");
 

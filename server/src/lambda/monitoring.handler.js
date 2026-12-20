@@ -6,6 +6,7 @@ import { createMonitoringLockRepository } from "../repositories/monitoringLock.r
 import { createNotificationRepository } from "../repositories/notification.repository.js";
 import { createNotificationAdapter } from "../notifications/notification.adapter.js";
 import { createSnsClient } from "../notifications/snsClient.js";
+import { createSubscriptionService } from "../notifications/snsSubscription.service.js";
 import * as connectionRiskService from "../services/connectionRisk.service.js";
 import { createJourneyService } from "../services/journey.service.js";
 import { createMonitoringService } from "../services/monitoring.service.js";
@@ -111,6 +112,7 @@ export function createMonitoringRuntime({
   let runtimeNotificationRepository = null;
   let runtimeSnsClient = snsClient;
   let runtimeNotificationAdapter = notificationAdapter || null;
+  let runtimeSubscriptionService = null;
   let runtimeNotificationService = notificationService ?? null;
 
   if (shouldWireNotifications) {
@@ -120,12 +122,11 @@ export function createMonitoringRuntime({
       docClient: runtimeDocClient,
     });
 
+    if (!runtimeSnsClient && runtimeConfig.notificationProvider === "sns") {
+      runtimeSnsClient = createSnsClient({ config: runtimeConfig });
+    }
+
     if (!runtimeNotificationAdapter) {
-      runtimeSnsClient =
-        snsClient ||
-        (runtimeConfig.notificationProvider === "sns"
-          ? createSnsClient({ config: runtimeConfig })
-          : undefined);
       runtimeNotificationAdapter = createNotificationAdapter({
         config: runtimeConfig,
         logger: runtimeLogger,
@@ -133,11 +134,19 @@ export function createMonitoringRuntime({
       });
     }
 
+    runtimeSubscriptionService = createSubscriptionService({
+      config: runtimeConfig,
+      snsClient: runtimeSnsClient,
+      journeyRepository,
+      logger: runtimeLogger,
+    });
+
     runtimeNotificationService = createNotificationService({
       notificationRepository: runtimeNotificationRepository,
       monitoringEventRepository,
       journeyRepository,
       deliveryAdapter: runtimeNotificationAdapter,
+      subscriptionService: runtimeSubscriptionService,
       logger: runtimeLogger,
       maxRetries: runtimeConfig.notificationMaxRetries,
       retryDelayMs: runtimeConfig.notificationRetryDelayMs,

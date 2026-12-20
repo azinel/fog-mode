@@ -46,6 +46,10 @@ export function createSnsNotificationAdapter({ snsClient, topicArn, logger } = {
         Subject: sanitizeSubject(notification.title),
         Message: JSON.stringify(payload),
         MessageAttributes: {
+          journeyId: {
+            DataType: "String",
+            StringValue: String(notification.journeyId),
+          },
           notificationType: {
             DataType: "String",
             StringValue: String(notification.type),

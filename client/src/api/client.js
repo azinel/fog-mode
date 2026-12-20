@@ -122,6 +122,14 @@ export function createApiClient({
       return res.data;
     },
 
+    async syncJourneySubscription(id) {
+      const res = await request(
+        `/api/v1/journeys/${encodeURIComponent(id)}/subscription/sync`,
+        { method: "POST" }
+      );
+      return res.data;
+    },
+
     async deleteJourney(id) {
       const res = await request(`/api/v1/journeys/${encodeURIComponent(id)}`, {
         method: "DELETE",
