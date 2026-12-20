@@ -14,8 +14,10 @@ import { ConfigError, loadConfig } from "../src/config/env.js";
 import {
   createMonitoringLambdaHandler,
   createMonitoringRuntime,
+  handler as defaultHandler,
   resolveInvocationTrigger,
 } from "../src/lambda/monitoring.handler.js";
+import { handler as monitoringEntryHandler } from "../src/lambda/monitoring.js";
 import { createJourneyRepository } from "../src/repositories/journey.repository.js";
 import {
   createDynamoMonitoringLockRepository,
@@ -247,6 +249,11 @@ function makeCapturingLogger() {
   });
   return { logger, lines };
 }
+
+test("monitoring Lambda entry-point wrapper re-exports the handler function", () => {
+  assert.equal(typeof monitoringEntryHandler, "function");
+  assert.equal(monitoringEntryHandler, defaultHandler);
+});
 
 test("resolveInvocationTrigger distinguishes EventBridge scheduled events from direct Lambda calls", () => {
   assert.equal(

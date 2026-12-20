@@ -272,6 +272,7 @@ export function createMonitoringLambdaHandler(options = {}) {
 }
 
 /**
- * Default AWS Lambda entry point (`src/lambda/monitoring.handler.handler`).
+ * Default AWS Lambda handler re-exported by `src/lambda/monitoring.js`
+ * (`src/lambda/monitoring.handler`).
  */
 export const handler = createMonitoringLambdaHandler();

@@ -292,14 +292,12 @@ Resources:
       FunctionName: !Sub "${AWS::StackName}-monitoring"
       Description: Executes exactly one Fog Mode journey monitoring cycle per invocation.
       CodeUri: ../server/
-      Handler: src/lambda/monitoring.handler.handler
+      Handler: src/lambda/monitoring.handler
       Runtime: nodejs22.x
       Architectures:
         - arm64
       MemorySize: !Ref LambdaMemorySize
       Timeout: !Ref LambdaTimeoutSeconds
-      # Prevents overlapping concurrent invocations of the monitoring function.
-      ReservedConcurrentExecutions: 1
       Role: !GetAtt MonitoringFunctionRole.Arn
       LoggingConfig:
         LogGroup: !Ref MonitoringLogGroup
