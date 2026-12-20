@@ -1,4 +1,5 @@
 import { BellIcon, FrostIcon, GridIcon, TrainIcon } from "../icons/RailIcons.jsx";
+import { HOME_HASH } from "../../utils/routing.js";
 
 export function Sidebar({
   activeView,
@@ -82,6 +83,14 @@ export function Sidebar({
         </nav>
 
         <div className="sidebar-footer">
+          <a
+            href={HOME_HASH}
+            className="sidebar-home-link"
+            onClick={onCloseMobile}
+          >
+            <span aria-hidden="true">←</span>
+            <span>Back to Homepage</span>
+          </a>
           <div className="sidebar-rail-motif">
             <TrainIcon size={14} />
             <span>RailCore + Risk Engine</span>

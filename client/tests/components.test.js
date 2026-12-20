@@ -173,3 +173,80 @@ test("DashboardView and NotificationsView render empty, UNKNOWN, and alert state
   assert.match(notifHtml, /Retry Delivery/);
   assert.match(notifHtml, /SNS_UNAVAILABLE/);
 });
+
+test("hash routing maps / and section anchors to landing page and #/app to dashboard", async () => {
+  const { getRouteFromHash } = await vite.ssrLoadModule("/src/utils/routing.js");
+
+  assert.equal(getRouteFromHash(""), "landing");
+  assert.equal(getRouteFromHash("#"), "landing");
+  assert.equal(getRouteFromHash("#/"), "landing");
+  assert.equal(getRouteFromHash("#platform"), "landing");
+  assert.equal(getRouteFromHash("#how-it-works"), "landing");
+  assert.equal(getRouteFromHash("#architecture"), "landing");
+  assert.equal(getRouteFromHash("#/app"), "app");
+  assert.equal(getRouteFromHash("#/app/journeys"), "app");
+  assert.equal(getRouteFromHash("#/app?view=notifications"), "app");
+});
+
+test("LandingPage renders required sections, illustrative labels, AWS architecture, and dashboard links", async () => {
+  const { LandingPage } = await vite.ssrLoadModule(
+    "/src/components/landing/LandingPage.jsx"
+  );
+  const { Sidebar } = await vite.ssrLoadModule(
+    "/src/components/layout/Sidebar.jsx"
+  );
+
+  const html = renderToStaticMarkup(React.createElement(LandingPage));
+
+  // Hero and CTAs
+  assert.match(html, /TRAIN CONNECTION INTELLIGENCE/i);
+  assert.match(html, /Know your connection risk before it(?:&#x27;|')s too late\./);
+  assert.match(html, /href="#\/app"/);
+  assert.match(html, /Open Dashboard/);
+  assert.match(html, /Explore Platform/);
+
+  // Explicit illustrative labels
+  assert.match(html, /Illustrative scenario — not live data/i);
+  assert.match(html, /Illustrative UI sample — not live data/i);
+
+  // Core sections & steps
+  assert.match(html, /id="how-it-works"/);
+  assert.match(html, /Track/);
+  assert.match(html, /Evaluate/);
+  assert.match(html, /Monitor/);
+  assert.match(html, /id="platform"/);
+  assert.match(html, /Live Train Information/);
+  assert.match(html, /Connection Risk Analysis/);
+  assert.match(html, /Transfer Buffer Calculation/);
+  assert.match(html, /Journey Monitoring/);
+  assert.match(html, /Risk Decision Evidence &amp; Data Freshness/);
+  assert.match(html, /Email Notification Integration/);
+
+  // Actual deployed AWS architecture
+  assert.match(html, /id="architecture"/);
+  assert.match(html, /Amazon S3/);
+  assert.match(html, /ECS Express Mode/);
+  assert.match(html, /Amazon DynamoDB/);
+  assert.match(html, /fog-mode-data/);
+  assert.match(html, /Amazon EventBridge/);
+  assert.match(html, /AWS Lambda/);
+  assert.match(html, /Amazon SNS/);
+  assert.match(html, /Amazon CloudWatch/);
+  assert.match(html, /AWS Secrets Manager/);
+
+  // Final CTA
+  assert.match(html, /Make every connection count\./);
+
+  // Dashboard sidebar return link
+  const sidebarHtml = renderToStaticMarkup(
+    React.createElement(Sidebar, {
+      activeView: "overview",
+      onNavigate: () => {},
+      mobileOpen: false,
+      onCloseMobile: () => {},
+      counts: { activeJourneys: 0, totalNotifications: 0, failedNotifications: 0 },
+    })
+  );
+  assert.match(sidebarHtml, /href="#\/"/);
+  assert.match(sidebarHtml, /Back to Homepage/);
+});
