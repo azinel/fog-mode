@@ -1,16 +1,44 @@
 import { useState } from "react";
 import {
   formatDateTime,
+  formatRelativeTime,
   NOTIFICATION_TYPE_META,
 } from "../../utils/formatters.js";
-import { BellIcon } from "../icons/RailIcons.jsx";
+import { ArrowRightIcon, BellIcon, TrainIcon } from "../icons/RailIcons.jsx";
 import { RiskBadge } from "../ui/RiskBadge.jsx";
+
+function getMonitorStatusLabel(monitoringStatus, healthStatus, apiErrors) {
+  if (apiErrors?.monitoring || apiErrors?.health || (healthStatus && healthStatus.status !== "ok")) {
+    return { label: "Unavailable", detail: "Backend monitoring status unreachable", tone: "unknown" };
+  }
+  if (monitoringStatus?.cycleInProgress) {
+    return { label: "Cycle Running", detail: "Checking active connections now", tone: "ice" };
+  }
+  if (monitoringStatus?.schedulerMode === "external") {
+    return {
+      label: "EventBridge Active",
+      detail: monitoringStatus?.lastCycleSummary?.finishedAt
+        ? `Every 5 min · last ${formatRelativeTime(monitoringStatus.lastCycleSummary.finishedAt)}`
+        : "Every 5 minutes via AWS EventBridge",
+      tone: "safe",
+    };
+  }
+  if (monitoringStatus?.schedulerRunning) {
+    return { label: "Scheduler Active", detail: "Periodic checks running", tone: "safe" };
+  }
+  return { label: "Manual Mode", detail: "Trigger checks from the top bar", tone: "unknown" };
+}
 
 export function NotificationsView({
   notifications,
+  journeys = [],
+  monitoringStatus = null,
+  healthStatus = null,
+  apiErrors = {},
   loadError = null,
   onRetryLoad,
   onRetryNotification,
+  onNavigate,
 }) {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [typeFilter, setTypeFilter] = useState("ALL");
@@ -35,6 +63,19 @@ export function NotificationsView({
   const pendingCount = loadError
     ? null
     : notifications.filter((n) => n.status === "PENDING").length;
+
+  const confirmedSubs = journeys.filter(
+    (j) => j.passengerEmail && j.notificationSubscriptionStatus === "CONFIRMED"
+  ).length;
+  const pendingSubs = journeys.filter(
+    (j) => j.passengerEmail && j.notificationSubscriptionStatus === "PENDING_CONFIRMATION"
+  ).length;
+  const failedSubs = journeys.filter(
+    (j) => j.passengerEmail && j.notificationSubscriptionStatus === "FAILED"
+  ).length;
+  const missingEmailCount = journeys.filter((j) => !j.passengerEmail).length;
+  const activeJourneysCount = journeys.filter((j) => j.monitoringStatus === "ACTIVE").length;
+  const monitorMeta = getMonitorStatusLabel(monitoringStatus, healthStatus, apiErrors);
 
   async function handleRetry(id) {
     setRetryingId(id);
@@ -85,7 +126,7 @@ export function NotificationsView({
         </div>
       </div>
 
-      {/* Delivery Summary Strip — shows — instead of false 0 on API failure */}
+      {/* Delivery Summary Strip — shows real counts only (never fabricated) */}
       <div className="db-notif-summary" aria-label="Notification delivery summary">
         <div className="db-notif-stat">
           <span className="db-kv-label">Total Alerts</span>
@@ -139,22 +180,112 @@ export function NotificationsView({
               </button>
             )}
           </div>
+        ) : notifications.length === 0 ? (
+          <div className="db-empty-hub">
+            <div className="db-empty-hero">
+              <span className="db-empty-icon" aria-hidden="true">
+                <BellIcon size={22} />
+              </span>
+              <h3 className="db-empty-title">No risk-transition alerts yet</h3>
+              <p className="db-empty-desc">
+                You are seeing <strong>0 alerts</strong> because no monitored journey has
+                changed risk state yet. Fog Mode only notifies passengers when a real
+                transition occurs (for example, <strong>Safe → At Risk</strong> or{" "}
+                <strong>At Risk → Missed</strong>) — never spamming unchanged checks.
+              </p>
+              {onNavigate && (
+                <button
+                  type="button"
+                  className="btn btn-primary db-inspect-btn"
+                  onClick={() => onNavigate("journeys")}
+                >
+                  <TrainIcon size={15} />
+                  <span>Go to My Journeys</span>
+                  <ArrowRightIcon size={15} />
+                </button>
+              )}
+            </div>
+
+            <div className="db-empty-cards">
+              <div className="db-empty-card">
+                <div className="db-kv-label">Monitoring Status</div>
+                <div className="db-empty-card-head">
+                  <span className={`badge tone-${monitorMeta.tone}`}>
+                    <span className="badge-dot" aria-hidden="true" />
+                    {monitorMeta.label}
+                  </span>
+                </div>
+                <p className="db-empty-card-text">
+                  {monitorMeta.detail}.{" "}
+                  {apiErrors?.journeys
+                    ? "Journey count currently unavailable."
+                    : `${activeJourneysCount} active journey${activeJourneysCount === 1 ? "" : "s"} currently monitored.`}
+                </p>
+              </div>
+
+              <div className="db-empty-card">
+                <div className="db-kv-label">Email Subscriptions</div>
+                <div className="db-empty-sub-stats">
+                  <span>
+                    <strong>{apiErrors?.journeys ? "—" : confirmedSubs}</strong> Confirmed
+                  </span>
+                  <span>
+                    <strong>{apiErrors?.journeys ? "—" : pendingSubs}</strong> Pending
+                  </span>
+                  <span>
+                    <strong>{apiErrors?.journeys ? "—" : failedSubs}</strong> Failed
+                  </span>
+                  <span>
+                    <strong>{apiErrors?.journeys ? "—" : missingEmailCount}</strong> No Email
+                  </span>
+                </div>
+                <p className="db-empty-card-text">
+                  AWS SNS sends a confirmation email when you add an address. Confirm the
+                  link in your inbox before journey-specific alerts can be delivered.
+                </p>
+              </div>
+            </div>
+
+            <div className="db-empty-steps" aria-label="How alerts are triggered">
+              <div className="db-empty-step">
+                <span className="db-empty-step-num">01</span>
+                <div>
+                  <strong>Attach &amp; confirm email</strong>
+                  <p>
+                    Add a passenger email in My Journeys and click the AWS SNS confirmation link.
+                  </p>
+                </div>
+              </div>
+              <div className="db-empty-step">
+                <span className="db-empty-step-num">02</span>
+                <div>
+                  <strong>Automatic 5-min checks</strong>
+                  <p>
+                    EventBridge evaluates live RailCore timings and computes transfer buffer risk.
+                  </p>
+                </div>
+              </div>
+              <div className="db-empty-step">
+                <span className="db-empty-step-num">03</span>
+                <div>
+                  <strong>Alert on risk transitions</strong>
+                  <p>
+                    Alerts appear here and go only to the matching journey&apos;s confirmed inbox.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
         ) : filtered.length === 0 ? (
           <div className="db-state-box">
             <span className="db-state-icon" aria-hidden="true">
               <BellIcon size={18} />
             </span>
-            <p className="db-state-title">
-              {notifications.length === 0
-                ? "No notifications generated yet"
-                : "No notifications match your filters"}
-            </p>
+            <p className="db-state-title">No notifications match your filters</p>
             <p className="db-state-desc">
-              {notifications.length === 0
-                ? "Alerts are created automatically when a monitored connection transitions between risk states."
-                : "Try adjusting the notification type or delivery status filter."}
+              Try adjusting the notification type or delivery status filter.
             </p>
-            {hasFilters && notifications.length > 0 && (
+            {hasFilters && (
               <button
                 type="button"
                 className="btn btn-sm"

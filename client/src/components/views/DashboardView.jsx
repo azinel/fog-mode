@@ -4,7 +4,8 @@ import {
   getRiskMeta,
   NOTIFICATION_TYPE_META,
 } from "../../utils/formatters.js";
-import { BellIcon, TrainIcon } from "../icons/RailIcons.jsx";
+import { ArrowRightIcon, BellIcon, TrainIcon } from "../icons/RailIcons.jsx";
+import { DEMO_JOURNEYS } from "../../constants/demoJourneys.js";
 import { RiskBadge } from "../ui/RiskBadge.jsx";
 
 const RISK_SORT_WEIGHT = {
@@ -109,6 +110,7 @@ export function DashboardView({
   onRefresh,
   onAddJourney,
   onOpenJourney,
+  onOpenDemo,
   onNavigate,
 }) {
   const journeysUnavailable = Boolean(apiErrors.journeys);
@@ -317,10 +319,11 @@ export function DashboardView({
                       <div className="db-conn-actions">
                         <button
                           type="button"
-                          className="btn btn-sm"
+                          className="btn btn-primary db-inspect-btn"
                           onClick={() => onOpenJourney(journey.id)}
                         >
-                          Inspect Journey
+                          <span>Inspect Journey</span>
+                          <ArrowRightIcon size={15} />
                         </button>
                       </div>
                     </article>
@@ -506,6 +509,100 @@ export function DashboardView({
           </section>
         </div>
       </div>
+
+      {/* Clearly Separated Simulated / Demo Scenarios — never persisted or monitored */}
+      <section className="db-panel db-demo-section" aria-label="Simulated demo scenarios">
+        <div className="db-panel-header">
+          <div className="db-panel-title-wrap">
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <h2 className="db-panel-title">Demo Scenarios</h2>
+              <span className="db-demo-pill">SIMULATED / DEMO</span>
+            </div>
+            <p className="db-panel-subtitle">
+              Sample journeys illustrating all four risk classifications using simulated
+              normalized train data. Not live RailCore data; never saved to DynamoDB,
+              monitored by EventBridge, or emailed via SNS.
+            </p>
+          </div>
+        </div>
+
+        <div className="db-panel-body">
+          <div className="db-demo-grid">
+            {DEMO_JOURNEYS.map((demo) => {
+              const riskMeta = getRiskMeta(demo.latestRisk);
+              const assessment = demo.latestRiskAssessment;
+              const remaining = assessment?.remainingBufferMinutes;
+              const required = assessment?.requiredBufferMinutes ?? demo.minimumTransferMinutes;
+              const available = assessment?.availableMinutes;
+              const hasRemaining = typeof remaining === "number" && Number.isFinite(remaining);
+              const meterPct = computeMeterPercent(available, required);
+
+              return (
+                <article
+                  key={demo.id}
+                  className={`db-demo-card is-${riskMeta.tone}`}
+                >
+                  <div className="db-demo-card-top">
+                    <span className="db-demo-pill">SIMULATED</span>
+                    <RiskBadge risk={demo.latestRisk} />
+                  </div>
+
+                  <div className="db-route-line" style={{ fontSize: 13.5 }}>
+                    <span>{demo.firstTrainNumber}</span>
+                    <span className="db-route-arrow" aria-hidden="true">→</span>
+                    <span className="db-station-chip">
+                      {demo.interchangeStationCode}
+                    </span>
+                    <span className="db-route-arrow" aria-hidden="true">→</span>
+                    <span>{demo.connectingTrainNumber}</span>
+                  </div>
+
+                  <p className="db-demo-summary">{demo.scenarioSummary}</p>
+
+                  <div className="db-buffer-cell">
+                    <div className="db-buffer-nums">
+                      <span className={`db-buffer-main tone-${riskMeta.tone}`}>
+                        {demo.latestRisk === "UNKNOWN"
+                          ? "Unconfirmed"
+                          : hasRemaining
+                            ? formatMinutesSigned(remaining)
+                            : "—"}
+                      </span>
+                      <span className="db-buffer-req">Min {required}m</span>
+                    </div>
+                    <div className="db-meter-track" aria-hidden="true">
+                      <div
+                        className={`db-meter-fill tone-${riskMeta.tone}`}
+                        style={{
+                          width: `${demo.latestRisk === "UNKNOWN" ? 0 : hasRemaining ? meterPct : 0}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="db-demo-card-footer">
+                    <button
+                      type="button"
+                      className="btn btn-primary db-inspect-btn db-inspect-btn-full"
+                      onClick={() => onOpenDemo?.(demo.id)}
+                    >
+                      <span>Inspect Journey</span>
+                      <ArrowRightIcon size={15} />
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="db-panel-footer">
+          <span>
+            <strong>4 simulated scenarios</strong> · Isolated from real passenger journeys &amp; KPI counts
+          </span>
+          <span>No emails or EventBridge checks triggered</span>
+        </div>
+      </section>
     </div>
   );
 }

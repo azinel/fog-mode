@@ -460,3 +460,86 @@ test("SubscriptionBadge displays Pending Confirmation, Confirmed, Failed, and No
   );
   assert.match(missingEmailHtml, /No Email/);
 });
+
+test("NotificationsView zero state shows monitoring status, email guidance, CTA, and zero counts", async () => {
+  const { NotificationsView } = await vite.ssrLoadModule(
+    "/src/components/views/NotificationsView.jsx"
+  );
+
+  const html = renderToStaticMarkup(
+    React.createElement(NotificationsView, {
+      notifications: [],
+      journeys: [
+        {
+          id: "j1",
+          monitoringStatus: "ACTIVE",
+          passengerEmail: "alice@example.com",
+          notificationSubscriptionStatus: "CONFIRMED",
+        },
+        {
+          id: "j2",
+          monitoringStatus: "ACTIVE",
+          passengerEmail: "bob@example.com",
+          notificationSubscriptionStatus: "PENDING_CONFIRMATION",
+        },
+        {
+          id: "j3",
+          monitoringStatus: "PAUSED",
+          passengerEmail: null,
+          notificationSubscriptionStatus: null,
+        },
+        {
+          id: "j4",
+          monitoringStatus: "ACTIVE",
+          passengerEmail: "carol@example.com",
+          notificationSubscriptionStatus: "FAILED",
+        },
+      ],
+      monitoringStatus: { enabled: true, schedulerMode: "external" },
+      healthStatus: { status: "ok" },
+      apiErrors: {},
+      onRetryLoad: () => {},
+      onRetryNotification: () => {},
+      onNavigate: () => {},
+    })
+  );
+
+  assert.match(html, /No risk-transition alerts yet/);
+  assert.match(html, /EventBridge Active/);
+  assert.match(html, /Go to My Journeys/);
+  assert.match(html, /Confirmed/);
+  assert.match(html, /Pending/);
+  assert.match(html, /Failed/);
+  assert.match(html, /No Email/);
+});
+
+test("All four SIMULATED / DEMO scenarios match the real connectionRiskService engine", async () => {
+  const { DEMO_JOURNEYS } = await vite.ssrLoadModule("/src/constants/demoJourneys.js");
+  const { evaluateConnectionRisk } = await import(
+    "../../server/src/services/connectionRisk.service.js"
+  );
+
+  assert.equal(DEMO_JOURNEYS.length, 4);
+  const seen = new Set();
+
+  for (const demo of DEMO_JOURNEYS) {
+    assert.equal(demo.isDemo, true);
+    assert.equal(demo.monitoringStatus, "DEMO");
+
+    const evaluated = evaluateConnectionRisk({
+      inbound: demo.riskInput.inbound,
+      outbound: demo.riskInput.outbound,
+      minimumTransferMinutes: demo.riskInput.minimumTransferMinutes,
+      referenceTime: demo.riskInput.referenceTime,
+    });
+
+    assert.equal(evaluated.risk, demo.latestRisk);
+    assert.equal(evaluated.risk, demo.latestRiskAssessment.risk);
+    seen.add(evaluated.risk);
+  }
+
+  assert.deepEqual(
+    Array.from(seen).sort(),
+    ["AT_RISK", "MISSED", "SAFE", "UNKNOWN"]
+  );
+});

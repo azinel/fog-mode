@@ -175,13 +175,19 @@ export function createNotificationService({
     };
   }
 
-  async function deliverWithRetries(initialNotification, providedJourney = null) {
+  async function deliverWithRetries(
+    initialNotification,
+    providedJourney = null,
+    providedAssessment = null
+  ) {
     let current = initialNotification;
+    let journeyContext = providedJourney;
 
     if (deliveryAdapter?.name === "sns") {
       const journey =
         providedJourney ||
         (journeyRepository ? await journeyRepository.findById(current.journeyId) : null);
+      journeyContext = journey;
 
       if (!journey) {
         const now = new Date().toISOString();
@@ -230,7 +236,19 @@ export function createNotificationService({
       const nextAttemptCount = (current.attemptCount || 0) + 1;
 
       try {
-        const receipt = await deliveryAdapter.send(current);
+        const assessmentContext =
+          providedAssessment || journeyContext?.latestRiskAssessment || null;
+        const deliveryPayload = assessmentContext
+          ? {
+              ...current,
+              assessment: assessmentContext,
+              requiredBufferMinutes:
+                assessmentContext.requiredBufferMinutes ??
+                journeyContext?.minimumTransferMinutes ??
+                null,
+            }
+          : current;
+        const receipt = await deliveryAdapter.send(deliveryPayload);
         const now = new Date().toISOString();
 
         current = await notificationRepository.update(
@@ -360,7 +378,11 @@ export function createNotificationService({
       };
     }
 
-    const delivered = await deliverWithRetries(creation.notification, journey);
+    const delivered = await deliverWithRetries(
+      creation.notification,
+      journey,
+      transitionEvent?.assessment || journey?.latestRiskAssessment || null
+    );
     return {
       skipped: false,
       duplicate: false,

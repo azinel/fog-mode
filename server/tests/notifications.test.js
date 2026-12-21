@@ -314,11 +314,19 @@ test("AWS SNS adapter sends real PublishCommand with sanitized payload and Dynam
   assert.equal(sentSnsCommands[0].input.TopicArn, topicArn);
   assert.ok(sentSnsCommands[0].input.Subject.length <= 100);
   assert.equal(/[\r\n]/.test(sentSnsCommands[0].input.Subject), false);
-  const parsedMessage = JSON.parse(sentSnsCommands[0].input.Message);
-  assert.equal(parsedMessage.notificationId, "66666666-6666-4666-8666-666666666666");
-  assert.equal(parsedMessage.riskLevel, "MISSED");
-  assert.equal("phoneNumber" in parsedMessage, false);
-  assert.equal("email" in parsedMessage, false);
+  assert.match(sentSnsCommands[0].input.Subject, /Fog Mode \| Connection Missed: 69188 -> 12951 at RTM/);
+  const emailBody = sentSnsCommands[0].input.Message;
+  assert.equal(emailBody.trim().startsWith("{"), false);
+  assert.match(emailBody, /FOG MODE/);
+  assert.match(emailBody, /Connection appears missed based on available timings\./);
+  assert.match(emailBody, /69188/);
+  assert.match(emailBody, /12951/);
+  assert.match(emailBody, /RTM/);
+  assert.equal(emailBody.includes("66666666-6666-4666-8666-666666666666"), false);
+  assert.equal(emailBody.includes("77777777-7777-4777-8777-777777777777"), false);
+  assert.equal(emailBody.includes("11111111-1111-4111-8111-111111111111"), false);
+  assert.equal(emailBody.includes("user@example.com"), false);
+  assert.equal(emailBody.includes("+61400000000"), false);
   assert.deepEqual(sentSnsCommands[0].input.MessageAttributes, {
     journeyId: { DataType: "String", StringValue: "11111111-1111-4111-8111-111111111111" },
     notificationType: { DataType: "String", StringValue: "CONNECTION_MISSED" },

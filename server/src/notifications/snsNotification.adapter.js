@@ -1,13 +1,13 @@
 import { PublishCommand } from "@aws-sdk/client-sns";
-
-function sanitizeSubject(title) {
-  const raw = `Fog Mode Alert: ${title || "Connection status changed"}`;
-  return raw.replace(/[\r\n]+/g, " ").trim().slice(0, 100);
-}
+import {
+  buildPassengerEmailBody,
+  buildPassengerEmailSubject,
+} from "./emailTemplates.js";
 
 /**
  * AWS SNS notification delivery adapter backed by AWS SDK v3 PublishCommand.
- * Does not require AWS credentials for local development unless actively invoked.
+ * Sends readable, risk-specific plain-text emails with journeyId filtering attributes
+ * and never exposes raw JSON, internal IDs, or passenger PII in the message body.
  */
 export function createSnsNotificationAdapter({ snsClient, topicArn, logger } = {}) {
   return {
@@ -26,25 +26,10 @@ export function createSnsNotificationAdapter({ snsClient, topicArn, logger } = {
         throw err;
       }
 
-      const payload = {
-        notificationId: notification.id,
-        eventId: notification.eventId,
-        type: notification.type,
-        title: notification.title,
-        message: notification.message,
-        journeyId: notification.journeyId,
-        firstTrainNumber: notification.firstTrainNumber,
-        connectingTrainNumber: notification.connectingTrainNumber,
-        interchangeStationCode: notification.interchangeStationCode,
-        riskLevel: notification.riskLevel,
-        reasons: notification.reasons,
-        eventTimestamp: notification.eventTimestamp,
-      };
-
       const command = new PublishCommand({
         TopicArn: topicArn,
-        Subject: sanitizeSubject(notification.title),
-        Message: JSON.stringify(payload),
+        Subject: buildPassengerEmailSubject(notification),
+        Message: buildPassengerEmailBody(notification),
         MessageAttributes: {
           journeyId: {
             DataType: "String",

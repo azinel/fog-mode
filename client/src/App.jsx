@@ -4,6 +4,8 @@ import { apiClient } from "./api/client.js";
 import { Sidebar } from "./components/layout/Sidebar.jsx";
 import { Topbar } from "./components/layout/Topbar.jsx";
 import { JourneyFormModal } from "./components/journeys/JourneyFormModal.jsx";
+import { DemoJourneyDetailView } from "./components/journeys/DemoJourneyDetailView.jsx";
+import { findDemoJourneyById } from "./constants/demoJourneys.js";
 import { DashboardView } from "./components/views/DashboardView.jsx";
 import { JourneysView } from "./components/views/JourneysView.jsx";
 import { JourneyDetailView } from "./components/views/JourneyDetailView.jsx";
@@ -22,6 +24,10 @@ const VIEW_HEADERS = {
   "journey-detail": {
     title: "Journey Details",
     subtitle: "Transfer buffer assessment, timing evidence, and monitoring audit log",
+  },
+  "demo-detail": {
+    title: "Demo Scenario Preview",
+    subtitle: "Simulated read-only connection assessment — not live RailCore data",
   },
   notifications: {
     title: "Notifications",
@@ -42,6 +48,7 @@ function formatApiError(err, fallback) {
 export function App({ client = apiClient }) {
   const [activeView, setActiveView] = useState("overview");
   const [selectedJourneyId, setSelectedJourneyId] = useState(null);
+  const [selectedDemoId, setSelectedDemoId] = useState(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [journeys, setJourneys] = useState([]);
@@ -147,7 +154,14 @@ export function App({ client = apiClient }) {
 
   function openJourneyDetail(id) {
     setSelectedJourneyId(id);
+    setSelectedDemoId(null);
     setActiveView("journey-detail");
+  }
+
+  function openDemoDetail(id) {
+    setSelectedDemoId(id);
+    setSelectedJourneyId(null);
+    setActiveView("demo-detail");
   }
 
   async function handleSaveJourney(payload) {
@@ -344,6 +358,7 @@ export function App({ client = apiClient }) {
               onRefresh={refreshAll}
               onAddJourney={openAddModal}
               onOpenJourney={openJourneyDetail}
+              onOpenDemo={openDemoDetail}
               onNavigate={setActiveView}
             />
           ) : activeView === "journeys" ? (
@@ -366,12 +381,22 @@ export function App({ client = apiClient }) {
               onDeleteJourney={handleDeleteJourney}
               client={client}
             />
+          ) : activeView === "demo-detail" && selectedDemoId ? (
+            <DemoJourneyDetailView
+              journey={findDemoJourneyById(selectedDemoId)}
+              onBack={() => setActiveView("overview")}
+            />
           ) : (
             <NotificationsView
               notifications={notifications}
+              journeys={journeys}
+              monitoringStatus={monitoringStatus}
+              healthStatus={healthStatus}
+              apiErrors={apiErrors}
               loadError={apiErrors.notifications}
               onRetryLoad={refreshAll}
               onRetryNotification={handleRetryNotification}
+              onNavigate={setActiveView}
             />
           )}
         </main>
